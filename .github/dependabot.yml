@@ -11,6 +11,11 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: deps
+    # Major versions held back. Each entry names what has to change before it can be removed.
+    ignore:
+      # Node's types follow the runtime major in .nvmrc (24). Raise both together, by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       # Packages that must move together.
       react-router:
