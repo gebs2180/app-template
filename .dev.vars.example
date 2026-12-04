@@ -1,0 +1,15 @@
+# Local development secrets: names only, never values. `npm run setup` copies this file to .dev.vars (which git
+# ignores) and generates BETTER_AUTH_SECRET. Deployed environments use `npx wrangler secret put NAME --env <env>`.
+
+# Required. Signs session cookies and tokens: 32+ random characters (npm run setup generates one).
+BETTER_AUTH_SECRET=
+
+# Optional locally: Stripe TEST-mode secret key (sk_test_... or rk_test_...) from the Stripe dashboard.
+# Without it (and the webhook secret) checkout is switched off. Live keys are refused.
+STRIPE_SECRET_KEY=
+
+# Optional locally: the whsec_... secret that `stripe listen --forward-to localhost:5173/api/stripe/webhook` prints.
+STRIPE_WEBHOOK_SECRET=
+
+# Optional locally: Resend API key (re_...). Without it, emails (with their links) are printed in the dev terminal.
+RESEND_API_KEY=

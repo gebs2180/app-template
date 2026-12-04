@@ -1,38 +1,119 @@
 /**
- * For more details on how to configure Wrangler, refer to:
- * https://developers.cloudflare.com/workers/wrangler/configuration/
+ * Wrangler configuration: https://developers.cloudflare.com/workers/wrangler/configuration/
+ *
+ * Environments
+ * - Top level = local development. `npm run dev`, `npm run test` and `npm run db:migrate:local` use it.
+ *   Never deploy the top level: deploy with `npm run deploy:preview` or `npm run deploy:production`.
+ * - env.preview = the shared test deployment (Stripe test mode, real email).
+ * - env.production = the live app.
+ *
+ * Bindings (`d1_databases`, `r2_buckets`, `queues`), `vars` and `secrets` are NOT inherited by
+ * environments: repeat them in every env block. After changing bindings or vars, run `npm run typegen`.
+ *
+ * The Cloudflare Vite plugin picks the environment at build time from CLOUDFLARE_ENV
+ * (`cross-env CLOUDFLARE_ENV=preview react-router build`), then `wrangler deploy` deploys that build.
  */
 {
-	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "app-template",
-	"compatibility_date": "2026-12-01",
-	"main": "./workers/app.ts",
-	"vars": {
-		"VALUE_FROM_CLOUDFLARE": "Hello from Cloudflare"
-	},
-	"observability": {
-		"enabled": true
-	},
-	"upload_source_maps": true
-	/**
-	 * Smart Placement
-	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
-	 */
-	// "placement": {  "mode": "smart" }
-	/**
-	 * Bindings
-	 * Bindings allow your Worker to interact with resources on the Cloudflare Developer Platform, including
-	 * databases, object storage, AI inference, real-time communication and more.
-	 * https://developers.cloudflare.com/workers/runtime-apis/bindings/
-	 */
-	/**
-	 * Static Assets
-	 * https://developers.cloudflare.com/workers/static-assets/binding/
-	 */
-	// "assets": {  "directory": "./public/",  "binding": "ASSETS" }
-	/**
-	 * Service Bindings (communicate between multiple Workers)
-	 * https://developers.cloudflare.com/workers/wrangler/configuration/#service-bindings
-	 */
-	// "services": [  {   "binding": "MY_SERVICE",   "service": "my-service"  } ]
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "app-template",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+  },
+  "upload_source_maps": true,
+
+  // ---------------------------------------------------------------- local (top level)
+  "vars": {
+    "APP_ENV": "local",
+    "APP_URL": "http://localhost:5173",
+    "EMAIL_FROM": "App Template <onboarding@resend.dev>",
+    "STRIPE_ALLOW_LIVE_KEYS": "false",
+  },
+  // Names only. Values go in .dev.vars (local) or `wrangler secret put --env <env>` (deployed).
+  // Wrangler loads ONLY the names listed here from .dev.vars, so every secret the app reads must be listed,
+  // even the ones that may stay empty locally. Locally only BETTER_AUTH_SECRET needs a value: with empty Stripe
+  // keys checkout is switched off, and with an empty RESEND_API_KEY emails are printed to the terminal.
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "RESEND_API_KEY"],
+  },
+  // Version id for /healthz, so a smoke test can confirm which deployment answered.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "app-template-local",
+      "database_id": "00000000-0000-4000-8000-000000000000",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Example R2 bucket. Uncomment here and in each env block, then run `npm run typegen`.
+  // "r2_buckets": [{ "binding": "FILES", "bucket_name": "app-template-files-local" }],
+  // Example queue. Add a `queue` handler to workers/app.ts when you enable it.
+  // "queues": {
+  //   "producers": [{ "binding": "JOBS", "queue": "app-template-jobs-local" }],
+  //   "consumers": [{ "queue": "app-template-jobs-local", "max_batch_size": 10, "max_retries": 3 }],
+  // },
+  // Example cron trigger. Add a `scheduled` handler to workers/app.ts when you enable it.
+  // "triggers": { "crons": ["0 3 * * *"] },
+
+  "env": {
+    // -------------------------------------------------------------- preview
+    "preview": {
+      "vars": {
+        "APP_ENV": "preview",
+        "APP_URL": "https://app-template-preview.REPLACE_ME.workers.dev",
+        "EMAIL_FROM": "App Template <noreply@REPLACE_ME.example>",
+        "STRIPE_ALLOW_LIVE_KEYS": "false",
+      },
+      "secrets": {
+        "required": ["BETTER_AUTH_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "RESEND_API_KEY"],
+      },
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "app-template-preview",
+          // From `npx wrangler d1 create app-template-preview`.
+          "database_id": "REPLACE_WITH_PREVIEW_DATABASE_ID",
+          "migrations_dir": "migrations",
+        },
+      ],
+      // "r2_buckets": [{ "binding": "FILES", "bucket_name": "app-template-files-preview" }],
+      // "queues": {
+      //   "producers": [{ "binding": "JOBS", "queue": "app-template-jobs-preview" }],
+      //   "consumers": [{ "queue": "app-template-jobs-preview", "max_batch_size": 10, "max_retries": 3 }],
+      // },
+    },
+
+    // -------------------------------------------------------------- production
+    "production": {
+      "vars": {
+        "APP_ENV": "production",
+        "APP_URL": "https://REPLACE_ME.example",
+        "EMAIL_FROM": "App Template <noreply@REPLACE_ME.example>",
+        // Live Stripe keys stay refused unless this is "true". Only Zach flips it, at launch.
+        "STRIPE_ALLOW_LIVE_KEYS": "false",
+      },
+      "secrets": {
+        "required": ["BETTER_AUTH_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "RESEND_API_KEY"],
+      },
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "app-template-production",
+          // From `npx wrangler d1 create app-template-production`.
+          "database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID",
+          "migrations_dir": "migrations",
+        },
+      ],
+      // "r2_buckets": [{ "binding": "FILES", "bucket_name": "app-template-files-production" }],
+      // "queues": {
+      //   "producers": [{ "binding": "JOBS", "queue": "app-template-jobs-production" }],
+      //   "consumers": [{ "queue": "app-template-jobs-production", "max_batch_size": 10, "max_retries": 3 }],
+      // },
+    },
+  },
 }
