@@ -1,0 +1,220 @@
+# CLAUDE.md
+
+Instructions for agents building an app from this template. Read this file, then `DESIGN.md` before any UI work.
+The person who owns these apps is Zach: "Zach" below means him.
+
+## What this is
+
+A small full-stack web app that runs on Cloudflare Workers: server-rendered React pages, email + password accounts,
+a D1 (SQLite) database and Stripe Checkout in test mode. Every app in the Autonomous App Lab starts as a copy of it.
+Plans and decisions live in `gebs2180/autonomy`.
+
+## Stack
+
+| Layer    | Choice                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------- |
+| Runtime  | Cloudflare Workers (`nodejs_compat`), Wrangler 4, Node 24 locally and in CI (`.nvmrc`)            |
+| Web      | React Router 8 framework mode (SSR), React 19, Vite 8 with `@cloudflare/vite-plugin`, TS strict   |
+| UI       | Tailwind CSS 4, shadcn/ui (`radix-vega` style, lucide icons), Atkinson Hyperlegible Next font     |
+| Data     | D1 through Drizzle ORM; migrations by drizzle-kit, applied by `wrangler d1 migrations apply`      |
+| Auth     | Better Auth: email + password, email verification, password reset; sessions and rate limits in D1 |
+| Payments | Stripe Checkout (test mode), webhook at `/api/stripe/webhook`                                     |
+| Email    | Resend HTTP API; logged to the terminal locally when `RESEND_API_KEY` is empty                    |
+| Tests    | Vitest 5: `workers` project in workerd (`@cloudflare/vitest-plugin`), `node` project for scripts  |
+
+React Router: this is v8 (what Cloudflare's template installs today); v7 docs mostly apply. Read
+`.agents/skills/react-router/SKILL.md` and the installed docs in `node_modules/react-router/docs/` before
+changing routing, loaders, actions or middleware.
+
+## Commands
+
+On Windows use `npm.cmd` (and `npx.cmd`) from PowerShell.
+
+| Command                                              | What it does                                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `npm install`                                        | Install (exact versions; also generates `worker-configuration.d.ts`)              |
+| `npm run setup`                                      | Once per clone: create `.dev.vars` with a generated auth secret, migrate local D1 |
+| `npm run dev`                                        | Dev server on http://localhost:5173 (port is fixed: it is `APP_URL`)              |
+| `npm run db:seed`                                    | Local demo account (prints its password) and sample notes                         |
+| `npm run typecheck`                                  | Generate types (Wrangler + React Router), then `tsc -b`                           |
+| `npm run lint` / `npm run format`                    | ESLint (type-aware) + Prettier check / Prettier write                             |
+| `npm test`                                           | All tests (`npx vitest run --project workers` or `--project node` for one)        |
+| `npm run build`                                      | Production build into `build/`                                                    |
+| `npm run preview`                                    | Build, then serve the build locally on 5173                                       |
+| `npm run smoke -- <url>`                             | Read-only checks against a running app (CI runs it against the preview)           |
+| `npm run db:generate -- --name <change>`             | New migration from `app/db/schema.ts`                                             |
+| `npm run db:migrate:local`                           | Apply migrations to the local D1                                                  |
+| `npm run typegen`                                    | Regenerate `Env` types and route types after editing `wrangler.jsonc` or routes   |
+| `npm run new-app -- <slug> "<Name>" "<description>"` | Rename a fresh copy (see "Start a new app")                                       |
+
+Zach runs anything that changes a server: `db:migrate:preview`, `db:migrate:production`, `deploy:preview`,
+`deploy:production`, `wrangler d1 create`, `wrangler secret put`. Sessions run read-only checks only.
+
+Before every commit: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` must pass.
+
+## Layout
+
+```
+app/
+  root.tsx                 Layout, header, skip link, error boundary
+  routes.ts                Route table (add every new route here)
+  routes/                  Pages and resource routes (api.*, healthz)
+  components/ui/           shadcn/ui components (generated, then themed by tokens)
+  components/              App components (AuthLayout, FormAlert, TextLink)
+  db/schema.ts             Drizzle schema (app tables); db/auth-schema.ts is generated by Better Auth
+  lib/*.server.ts          Server-only code: config, auth, payments, email, logging, security headers
+  lib/                     Shared code: site name, products, redirects, auth client
+  entry.server.tsx         SSR with a per-request CSP nonce
+  app.css                  Design tokens (must match DESIGN.md)
+workers/app.ts             Worker entry; workers/handler.ts does config checks, context, headers, logging
+migrations/                SQL migrations (generated; review before applying)
+scripts/                   setup-local, seed, smoke, new-app (Node, run with type stripping)
+test/workers/              Tests that run in workerd with a real local D1
+test/node/                 Tests for scripts and repository checks (design tokens)
+```
+
+Request flow: `workers/app.ts` → `createFetchHandler` (validates config, builds the app context, adds security
+headers and session cookies, logs one line) → React Router → loaders and actions read
+`getApp(context)` for `{ env, config, db, ctx, requestId }`.
+
+## How to add a database table
+
+1. Add the table to `app/db/schema.ts` (use the `timestamps` helper; reference `user.id` with `onDelete: "cascade"`
+   when rows belong to a user).
+2. `npm run db:generate -- --name add_<table>`, then read the generated SQL in `migrations/`.
+3. `npm run db:migrate:local`, and use it in loaders and actions through `getApp(context).db`.
+4. Scope every query and write to the signed-in user (`where(eq(table.userId, user.id))`): ids from the client
+   are untrusted.
+5. Add tests in `test/workers/` (each test file gets a fresh, migrated database).
+
+Keep SQL portable: use Drizzle's query builder and avoid D1-only SQL where a portable form exists, so an app can
+move to Postgres (through Hyperdrive) when it outgrows D1. D1 has no interactive transactions: use
+`db.batch([...])` for writes that must commit together.
+
+## How to add a page or route
+
+1. Create `app/routes/<name>.tsx` and add it to `app/routes.ts`, then `npm run typegen`.
+2. Export `meta` with a title like `` `Page · ${site.name}` ``, a `loader` and, for forms, an `action`.
+3. If it needs a signed-in user, call `requireUser(request, context)` at the top of the loader AND the action.
+   A parent route's check does not protect a child: React Router runs loaders in parallel and clients can call any
+   route's loader or action directly.
+4. Add the route to `test/workers/auth-guards.test.ts`: to `PROTECTED_PATHS` (the test then proves anonymous
+   visitors are turned away) or, with a reason, to `PUBLIC_ROUTES`. The test fails until you do.
+5. Build the UI from `app/components/ui` and follow `DESIGN.md`: one `h1`, labels on every field, `autoComplete`
+   on personal data, errors in a `FormAlert`, everything usable by keyboard with a visible focus ring.
+6. Validate form input with zod in the action; return `data({ error }, { status: 400 })` on bad input.
+7. Redirect only to paths that passed `safeRedirectPath` (`app/lib/redirects.ts`).
+
+Resource routes (JSON endpoints) return `Response.json(...)` with `Cache-Control: no-store` when the data is
+private. A shadcn component you need: `npx shadcn add <name>` (uses the pinned CLI), then check that its focus ring
+uses `ring-ring` (not `ring-ring/50`) so it stays visible.
+
+## Auth
+
+- Config: `app/lib/auth-config.server.ts`. Email verification is required before sign-in; passwords are 12 to 128
+  characters; sign-in, sign-up and email endpoints are rate limited (counters in D1).
+- Auth forms call Better Auth from the browser (`app/lib/auth-client.ts`) so its origin checks and rate limits
+  apply. Server-side `auth.api.*` calls skip both: don't use them for user-facing sign-in or sign-up.
+- After changing Better Auth options or plugins, regenerate its tables:
+  `npx auth@1.7.29 generate --config scripts/auth-schema.config.ts --output app/db/auth-schema.ts --yes`, then
+  `npm run db:generate`.
+- Locally, verification and reset links are printed in the dev server's terminal.
+
+## Payments
+
+- Products live in `app/lib/products.ts` (prices in cents). Checkout: `createCheckoutSession` in
+  `app/lib/payments.server.ts`; the success page only reads the purchase, the webhook marks it paid.
+- Checkout Sessions carry `metadata.appUrl`; the webhook ignores sessions whose `appUrl` isn't this app's
+  `APP_URL`, because every app and environment on the Stripe account receives every event.
+- The webhook verifies the signature on the raw body (`constructEventAsync`), records the event id in
+  `stripe_event` in the same D1 batch as its effects, and ignores redeliveries. Effects are idempotent upserts that
+  never downgrade a paid purchase. Put emails or API calls triggered by an event on a Queue keyed on the event id.
+- Local webhooks: Zach runs `stripe listen --forward-to localhost:5173/api/stripe/webhook` and pastes the printed
+  `whsec_...` into `.dev.vars` as `STRIPE_WEBHOOK_SECRET`, with a test key (`sk_test_`/`rk_test_`) as
+  `STRIPE_SECRET_KEY`. Test card: 4242 4242 4242 4242, any future date, any CVC.
+
+## Configuration and secrets
+
+- `wrangler.jsonc` has three environments: the top level is **local only**, plus `env.preview` and
+  `env.production`. Bindings, `vars` and `secrets` are not inherited: repeat them in every environment. The build
+  picks the environment from `CLOUDFLARE_ENV` (see the `deploy:*` scripts).
+- `secrets.required` must list every secret the app reads: Wrangler loads only the listed names from `.dev.vars`.
+  Add a new secret there (all three environments), to `.dev.vars.example` (name only), and to `parseConfig`.
+- `app/lib/config.server.ts` validates the configuration on every request. A bad configuration makes the Worker
+  answer 500 and log `config.invalid` with the setting's name (never its value).
+- R2 (`FILES`), Queues (`JOBS`) and Cron Triggers are stubbed, commented out, in `wrangler.jsonc`. Uncomment, create
+  the resource (Zach), then `npm run typegen`.
+
+## Security and operations
+
+- CSP: `app/lib/security-headers.server.ts`. Documents get a per-request nonce; scripts never get `'unsafe-inline'`
+  or `'unsafe-eval'`. A new third-party origin goes into the one matching directive there. Static files get their
+  headers from `public/_headers`.
+- `/healthz` checks D1. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
+  never log secrets, tokens, cookies or URLs with query strings.
+- Errors go through `reportError` (`app/lib/observability.server.ts`); it explains where Sentry plugs in once there
+  is a DSN.
+
+## Tests
+
+- Workers tests use fake keys defined in `vitest.config.ts`, never real ones, and stub outbound `fetch` (Stripe,
+  Resend). Helpers in `test/workers/helpers.ts`: `createSignedInUser`, `createAppContext`, `routeArgs`, `post`.
+- Storage is isolated per test file, not per test: use unique emails and ids within a file.
+- Write fake Stripe-looking values from parts (`["sk", "test", "x"].join("_")`) so secret scanners stay quiet.
+
+## Rules
+
+- **Secrets**: never read, print or commit `.dev.vars`, `.env` or any real key. Zach pastes every real secret
+  himself (`.dev.vars`, `wrangler secret put`). The repo is public: commit nothing secret, not even test keys.
+- **Live keys**: never add a live Stripe key (`sk_live_`/`rk_live_`) or set `STRIPE_ALLOW_LIVE_KEYS` to `"true"`.
+  Only Zach does that, in production, at launch. The app refuses live keys otherwise.
+- **Trademarks**: no Pokémon names, logos or card art (or any other company's) in code, copy, images or test data
+  without Zach's written legal OK.
+- **Accounts and servers**: make no changes to Zach's Cloudflare, Stripe, Resend or GitHub settings. Personal
+  accounts only, nothing from an employer.
+- **Git**: never push to `main`. Branch, open a PR with `--body-file`, turn on auto-merge
+  (`gh pr merge <n> --merge --auto`). Run `/code-review` on the diff before committing: high for auth, money and
+  security changes.
+- **Dependencies**: exact versions only (`.npmrc` has `save-exact`). A new package with an install script needs an
+  entry in `allowScripts` in `package.json`; add one only when the script is needed.
+- **Line endings**: LF (`.gitattributes`). On Windows, write files with an editor or tool that keeps LF.
+
+## Known pitfalls
+
+- Port 5173 must be free: `APP_URL` and Better Auth's trusted origin are `http://localhost:5173`.
+- First load after installing may show "504 Outdated Optimize Dep" in dev: reload.
+- `npm run typegen` after changing `wrangler.jsonc` or adding a route, or types go stale.
+- The top-level Wrangler environment refuses to serve on a non-localhost hostname. Never deploy it: always deploy
+  with `npm run deploy:preview` or `npm run deploy:production`.
+- `wrangler d1 migrations apply` for preview or production changes a server: Zach runs it.
+- Stripe's package prints sourcemap warnings under Vite; `vitest.config.ts` filters them.
+
+## Start a new app
+
+1. Zach creates the repository from this template on GitHub and clones it.
+2. `npm install`, then `npm run new-app -- <slug> "<Display name>" "<One-line description>"`. The slug names the
+   Worker and its databases (`<slug>-preview`, `<slug>-production`).
+3. `npm run setup`, `npm run dev`, and check sign-up, the emailed link (in the terminal) and the dashboard.
+4. Give the app its identity: accent color and voice in `DESIGN.md` and `app/app.css` together (the design-token
+   test keeps them in step), and `/impeccable init` for `PRODUCT.md` if you use Impeccable.
+5. Zach: `npx wrangler d1 create <slug>-preview` and `npx wrangler d1 create <slug>-production`; paste each
+   `database_id` into `wrangler.jsonc`. Set `APP_URL` and `EMAIL_FROM` for both environments; `npm run typegen`.
+6. Zach: verify the sending domain in Resend; create the Stripe webhook endpoint
+   (`<APP_URL>/api/stripe/webhook`, events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed`, `checkout.session.expired`); set the secrets for each environment:
+   `npx wrangler secret put BETTER_AUTH_SECRET --env preview` (and `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+   `RESEND_API_KEY`).
+7. Zach: `npm run db:migrate:preview`, then `npm run deploy:preview`. Then `npm run smoke -- <preview URL>`.
+8. Production follows the same steps with `--env production` and the `:production` scripts. Live Stripe keys and
+   `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
+9. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`.
+
+## Decisions
+
+- Stack: React Router on Workers, React + shadcn/ui + Tailwind, D1 through Drizzle, Better Auth, R2/Queues/Cron,
+  Stripe test mode; apps outgrowing D1 move to Postgres through Hyperdrive. Rejected: Next.js via OpenNext,
+  Vercel, a Spring Boot service per app. (Zach, 2026-12-04)
+- No Pokémon names, logos or card art without Zach's legal OK. (Zach, 2026-12-04)
+- Template details chosen while building it (React Router v8, guards in loaders and actions, D1-backed rate
+  limits, the live-key double gate, webhook idempotency through `stripe_event`, system-driven dark mode, Atkinson
+  Hyperlegible Next): proposed by the build session, 2026-12-04, pending Zach's review.

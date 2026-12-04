@@ -1,0 +1,23 @@
+.DS_Store
+node_modules/
+*.tsbuildinfo
+coverage/
+
+# Secrets and local environment files. Only the .example files are committed.
+.env
+.env.*
+.dev.vars*
+!.dev.vars.example
+!.env.example
+
+# React Router
+/.react-router/
+/build/
+
+# Cloudflare
+.mf
+.wrangler
+worker-configuration.d.ts
+
+# Claude Code: per-user settings stay local
+.claude/settings.local.json

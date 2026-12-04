@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    "drizzle.config.ts",
+    "react-router.config.ts",
+    "scripts/**/*.ts",
+    "test/node/**/*.ts"
+  ],
+  // Loaded only by the Better Auth CLI (it imports app code, which the cloudflare project typechecks).
+  "exclude": ["scripts/auth-schema.config.ts"],
+  "compilerOptions": {
+    "composite": true,
+    "types": ["node"],
+    "lib": ["ES2023"],
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  }
+}

@@ -1,0 +1,9 @@
+# Generated or vendored files
+build/
+coverage/
+.react-router/
+.wrangler/
+worker-configuration.d.ts
+package-lock.json
+migrations/meta/
+app/db/auth-schema.ts

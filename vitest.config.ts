@@ -1,0 +1,57 @@
+import { fileURLToPath } from "node:url";
+
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+
+const appDir = fileURLToPath(new URL("./app", import.meta.url));
+
+/**
+ * Fake, test-only values. They replace whatever is in .dev.vars, so tests never use a developer's real keys and
+ * never depend on them. Nothing reaches Stripe or Resend: tests stub outbound fetch. The Stripe-looking values are
+ * built from parts so secret scanners don't flag a fake.
+ */
+const TEST_SECRETS = {
+  BETTER_AUTH_SECRET: "test-only-better-auth-secret-not-used-anywhere-else",
+  STRIPE_SECRET_KEY: ["sk", "test", "vitestOnlyNotARealKey0000"].join("_"),
+  STRIPE_WEBHOOK_SECRET: ["whsec", "vitestOnlyNotARealSecret0000"].join("_"),
+  RESEND_API_KEY: "",
+};
+
+export default defineConfig({
+  test: {
+    // Show console output only for failing tests.
+    silent: "passed-only",
+    projects: [
+      {
+        // Code that runs in the Workers runtime (workerd), with a real local D1 database per test file.
+        // stripe-node ships source maps without their sources, so Vite warns about ~200 files. Errors still show.
+        logLevel: "error",
+        resolve: { alias: { "~": appDir } },
+        plugins: [
+          cloudflareTest(async () => ({
+            wrangler: { configPath: "./wrangler.jsonc" },
+            miniflare: {
+              bindings: {
+                ...TEST_SECRETS,
+                TEST_MIGRATIONS: await readD1Migrations("./migrations"),
+              },
+            },
+          })),
+        ],
+        test: {
+          name: "workers",
+          include: ["test/workers/**/*.test.{ts,tsx}"],
+          setupFiles: ["./test/workers/setup.ts"],
+        },
+      },
+      {
+        // Scripts and repository checks that run in Node.
+        test: {
+          name: "node",
+          include: ["test/node/**/*.test.ts"],
+          environment: "node",
+        },
+      },
+    ],
+  },
+});
