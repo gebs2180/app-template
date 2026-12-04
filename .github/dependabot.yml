@@ -21,6 +21,12 @@ updates:
       # (https://github.com/typescript-eslint/typescript-eslint/issues/10940).
       - dependency-name: "typescript"
         versions: ["7.x"]
+      # eslint-plugin-jsx-a11y (6.10.2) accepts ESLint 9 at most, so `npm ci` fails on 10. Remove both entries together
+      # when its eslint peer range includes 10 (https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/issues/1075).
+      - dependency-name: "eslint"
+        versions: ["10.x"]
+      - dependency-name: "@eslint/js"
+        versions: ["10.x"]
     groups:
       # Packages that must move together.
       react-router:
