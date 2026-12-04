@@ -16,6 +16,11 @@ updates:
       # Node's types follow the runtime major in .nvmrc (24). Raise both together, by hand.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint needs TypeScript below 6.1: 7.0 ships without the JavaScript API it is built on. Remove
+      # when the typescript peer range of typescript-eslint includes 7.x
+      # (https://github.com/typescript-eslint/typescript-eslint/issues/10940).
+      - dependency-name: "typescript"
+        versions: ["7.x"]
     groups:
       # Packages that must move together.
       react-router:
