@@ -215,6 +215,6 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
   Stripe test mode; apps outgrowing D1 move to Postgres through Hyperdrive. Rejected: Next.js via OpenNext,
   Vercel, a Spring Boot service per app. (Zach, 2026-12-04)
 - No Pokémon names, logos or card art without Zach's legal OK. (Zach, 2026-12-04)
-- Template details chosen while building it (React Router v8, guards in loaders and actions, D1-backed rate
-  limits, the live-key double gate, webhook idempotency through `stripe_event`, system-driven dark mode, Atkinson
+- React Router v8, the successor to v7, as `create-cloudflare` installs it. (Zach, 2026-12-04)
+- Template details chosen while building it (guards in loaders and actions, D1-backed rate limits, the live-key double gate, webhook idempotency through `stripe_event`, system-driven dark mode, Atkinson
   Hyperlegible Next): proposed by the build session, 2026-12-04, pending Zach's review.
