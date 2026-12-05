@@ -61,10 +61,21 @@
   "env": {
     // -------------------------------------------------------------- preview
     "preview": {
+      // The Autoshed lab account (`npx wrangler whoami` prints its Account ID). Not a secret. Not inherited:
+      // production repeats it, so a deploy can never land in another account.
+      "account_id": "REPLACE_WITH_LAB_ACCOUNT_ID",
+      // A Workers Custom Domain: on deploy, Cloudflare creates the DNS record and certificate for this exact host.
+      // That record is more specific than the zone's proxied wildcard `*` record, so it wins for this host only.
+      // APP_URL below must be the same origin. `npm run new-app` resets the host to a placeholder.
+      "routes": [{ "pattern": "template.autoshed.app", "custom_domain": true }],
+      // One origin only: no workers.dev or version preview URLs (Better Auth trusts APP_URL alone).
+      "workers_dev": false,
+      "preview_urls": false,
       "vars": {
         "APP_ENV": "preview",
-        "APP_URL": "https://app-template-preview.REPLACE_ME.workers.dev",
-        "EMAIL_FROM": "App Template <noreply@REPLACE_ME.example>",
+        // Also Better Auth's base URL and trusted origin, and the Stripe metadata.appUrl the webhook matches.
+        "APP_URL": "https://template.autoshed.app",
+        "EMAIL_FROM": "App Template <noreply@autoshed.app>",
         "STRIPE_ALLOW_LIVE_KEYS": "false",
       },
       "secrets": {
@@ -89,6 +100,8 @@
 
     // -------------------------------------------------------------- production
     "production": {
+      // The same lab account as preview.
+      "account_id": "REPLACE_WITH_LAB_ACCOUNT_ID",
       "vars": {
         "APP_ENV": "production",
         "APP_URL": "https://REPLACE_ME.example",

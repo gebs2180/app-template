@@ -213,6 +213,9 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
    `npx wrangler secret put BETTER_AUTH_SECRET --env preview` (and `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
    `RESEND_API_KEY`).
 7. Zach: `npm run db:migrate:preview`, then `npm run deploy:preview`. Then `npm run smoke -- <preview URL>`.
+   [docs/deploy.md](docs/deploy.md) has steps 5 to 7 as exact PowerShell commands, written for the template's
+   preview at `template.autoshed.app`. A new app's preview host replaces `REPLACE_WITH_PREVIEW_HOST`, which
+   `new-app` puts in `routes` (a Workers Custom Domain) and `APP_URL`.
 8. Production follows the same steps with `--env production` and the `:production` scripts. Live Stripe keys and
    `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
 9. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`.

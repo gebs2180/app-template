@@ -41,6 +41,29 @@ export function validateOptions(options: NewAppOptions): string[] {
   return problems;
 }
 
+export const TEMPLATE_PREVIEW_HOST = "template.autoshed.app";
+export const PREVIEW_HOST_PLACEHOLDER = "REPLACE_WITH_PREVIEW_HOST";
+
+/**
+ * A new app must not deploy onto the template's preview: reset its host (Custom Domain and APP_URL) and the
+ * preview and production D1 ids to placeholders. The config check and `wrangler deploy` refuse placeholders.
+ * The lab account id stays: every app deploys to the same account.
+ */
+export function resetDeployTargets(wrangler: string): string {
+  let databaseName = "";
+  return wrangler
+    .replaceAll(TEMPLATE_PREVIEW_HOST, PREVIEW_HOST_PLACEHOLDER)
+    .split("\n")
+    .map((line) => {
+      databaseName = /"database_name":\s*"([^"]*)"/.exec(line)?.[1] ?? databaseName;
+      const environment = /-(preview|production)$/.exec(databaseName)?.[1];
+      if (!environment || !/"database_id":/.test(line)) return line;
+      const placeholder = `REPLACE_WITH_${environment.toUpperCase()}_DATABASE_ID`;
+      return line.replace(/"database_id":\s*"[^"]*"/, `"database_id": "${placeholder}"`);
+    })
+    .join("\n");
+}
+
 /** The files the template's name appears in. Each edit returns the new content. */
 function edits(options: NewAppOptions): Record<string, (content: string) => string> {
   const { slug, name } = options;
@@ -59,7 +82,8 @@ function edits(options: NewAppOptions): Record<string, (content: string) => stri
       const root = (lock.packages as Record<string, Record<string, unknown>> | undefined)?.[""];
       if (root) root.name = slug;
     }),
-    "wrangler.jsonc": (content) => content.replaceAll(TEMPLATE_SLUG, slug).replaceAll(TEMPLATE_NAME, name),
+    "wrangler.jsonc": (content) =>
+      resetDeployTargets(content).replaceAll(TEMPLATE_SLUG, slug).replaceAll(TEMPLATE_NAME, name),
     "app/lib/site.ts": (content) => {
       let next = content.replace(/name:\s*".*?",/s, `name: ${JSON.stringify(name)},`);
       if (description) next = next.replace(/description:\s*".*?",/s, `description: ${JSON.stringify(description)},`);
@@ -100,7 +124,8 @@ export function nextSteps({ slug }: NewAppOptions): string {
   3. Zach: create the databases and paste their ids into wrangler.jsonc (env.preview, env.production):
        npx wrangler d1 create ${slug}-preview
        npx wrangler d1 create ${slug}-production
-  4. Set APP_URL and EMAIL_FROM for preview and production in wrangler.jsonc, then npm run typegen.
+  4. In wrangler.jsonc, set the preview host (${PREVIEW_HOST_PLACEHOLDER}, in routes and APP_URL), APP_URL and
+     EMAIL_FROM for production, then npm run typegen. docs/deploy.md has the first deploy, step by step.
   5. Zach: set the secrets for each environment (npx wrangler secret put <NAME> --env preview):
        BETTER_AUTH_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY
   6. Zach: first deploy: npm run db:migrate:preview && npm run deploy:preview

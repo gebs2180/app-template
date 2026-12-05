@@ -63,3 +63,5 @@ Restart `npm run dev` after editing `.dev.vars`. Live Stripe keys are refused ou
 database and secrets (`BETTER_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`), set
 with `npx wrangler secret put <NAME> --env <environment>`. The Worker validates its configuration on every request
 and refuses to serve with a missing secret, a placeholder value or a live Stripe key outside production.
+
+The preview runs at https://template.autoshed.app. [docs/deploy.md](docs/deploy.md) is the runbook for deploying it.

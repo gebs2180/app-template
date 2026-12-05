@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { nextSteps, renameApp, validateOptions } from "../../scripts/new-app.ts";
+import { nextSteps, renameApp, resetDeployTargets, validateOptions } from "../../scripts/new-app.ts";
 import { buildSeedSql, DEMO_EMAIL, generateDemoPassword } from "../../scripts/seed.ts";
 import { createDevVars } from "../../scripts/setup-local.ts";
 
@@ -56,11 +56,38 @@ describe("new-app", () => {
     expect(wrangler).toContain('"database_name": "card-ledger-preview"');
     expect(wrangler).toContain('"database_name": "card-ledger-production"');
     expect(wrangler).toContain("Card Ledger <");
+    // A new app never deploys onto the template's preview host or database.
+    expect(wrangler).not.toContain("template.autoshed.app");
+    expect(wrangler).toContain('"pattern": "REPLACE_WITH_PREVIEW_HOST"');
+    expect(wrangler).toContain('"APP_URL": "https://REPLACE_WITH_PREVIEW_HOST"');
+    expect(wrangler).toContain('"database_id": "REPLACE_WITH_PREVIEW_DATABASE_ID"');
+    expect(wrangler).toContain('"database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID"');
 
     const site = read("app/lib/site.ts");
     expect(site).toContain('name: "Card Ledger",');
     expect(site).toContain('description: "Keep track of a card collection.",');
     expect(read("DESIGN.md")).not.toContain("App Template");
+  });
+
+  it("resets the preview and production database ids, and keeps the local one", () => {
+    const wrangler = [
+      '"database_name": "app-template-local",',
+      '"database_id": "00000000-0000-4000-8000-000000000000",',
+      '"database_name": "app-template-preview",',
+      "// From `npx wrangler d1 create app-template-preview`.",
+      '"database_id": "11111111-2222-4333-8444-555555555555",',
+      '"database_name": "app-template-production",',
+      '"database_id": "66666666-7777-4888-9999-000000000000",',
+    ].join("\n");
+    expect(resetDeployTargets(wrangler).split("\n")).toEqual([
+      '"database_name": "app-template-local",',
+      '"database_id": "00000000-0000-4000-8000-000000000000",',
+      '"database_name": "app-template-preview",',
+      "// From `npx wrangler d1 create app-template-preview`.",
+      '"database_id": "REPLACE_WITH_PREVIEW_DATABASE_ID",',
+      '"database_name": "app-template-production",',
+      '"database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID",',
+    ]);
   });
 
   it("refuses to run twice unless forced", () => {
