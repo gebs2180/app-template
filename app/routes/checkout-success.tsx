@@ -60,12 +60,24 @@ export default function CheckoutSuccess({ loaderData }: Route.ComponentProps) {
   const amount =
     purchase.amountTotal !== null && purchase.currency ? formatPrice(purchase.amountTotal, purchase.currency) : null;
   return (
-    <AuthLayout title={purchase.status === "paid" ? "Thanks, payment received" : "Payment processing"}>
+    <AuthLayout
+      title={
+        purchase.status === "paid"
+          ? "Thanks, payment received"
+          : purchase.status === "pending"
+            ? "Payment processing"
+            : "Payment status"
+      }
+    >
       <div className="flex flex-col gap-4" role="status" aria-live="polite">
         {purchase.status === "paid" ? (
           <p>{amount ? `We received your payment of ${amount}.` : "We received your payment."}</p>
         ) : purchase.status === "pending" ? (
           <p>Stripe is confirming your payment. This page updates by itself.</p>
+        ) : purchase.status === "refunded" ? (
+          <p>This payment was refunded.</p>
+        ) : purchase.status === "charged_back" ? (
+          <p>This payment was reversed by your bank.</p>
         ) : (
           <p>This payment didn&apos;t go through ({purchase.status}). You weren&apos;t charged.</p>
         )}

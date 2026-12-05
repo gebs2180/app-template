@@ -40,7 +40,7 @@ Add these to `.dev.vars` yourself (never commit them):
 Forward webhooks with the Stripe CLI (it requires `--events`; these are the events the webhook handles):
 
 ```sh
-stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:5173/api/stripe/webhook
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,charge.refunded,charge.dispute.closed --forward-to localhost:5173/api/stripe/webhook
 ```
 
 Restart `npm run dev` after editing `.dev.vars`. Live Stripe keys are refused outside production.

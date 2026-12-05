@@ -1,9 +1,9 @@
 /**
  * Stripe webhook endpoint: POST /api/stripe/webhook
  *
- * Register this URL in the Stripe dashboard (Developers > Webhooks) for the events in CHECKOUT_EVENTS
+ * Register this URL in the Stripe dashboard (Developers > Webhooks) for the events in WEBHOOK_EVENTS
  * (app/lib/stripe-events.ts), or forward them locally with
- * `stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:5173/api/stripe/webhook`.
+ * `stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,charge.refunded,charge.dispute.closed --forward-to localhost:5173/api/stripe/webhook`.
  *
  * Responses: 400 for a missing or invalid signature (Stripe won't retry those), 200 once the event is recorded
  * (including duplicates and other apps' sessions, which are ignored), 500 if processing failed (Stripe retries with

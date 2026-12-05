@@ -127,17 +127,26 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
   `app/lib/payments.server.ts`; the success page only reads the purchase, the webhook marks it paid.
 - Every product needs a Stripe product tax code (`taxCode`, from https://docs.stripe.com/tax/tax-codes), sent as
   `product_data.tax_code`. With Managed Payments or Stripe Tax on, Checkout fails without one ("product tax code
-  is missing"); with one, checkouts work whether or not they are on. The example uses `txcd_10103000` (SaaS,
-  personal use); pick the code that fits what the app sells. A product without one fails typecheck.
+  is missing"); with one, checkouts work whether or not they are on. Use `TAX_CODES.saasPersonal`
+  (`txcd_10103000`, the example's) or `TAX_CODES.saasBusiness` (`txcd_10103001`, software bought for work), or
+  another code that fits what the app sells. A product without one fails typecheck.
+- Managed Payments (Stripe as merchant of record) is set explicitly on every Checkout Session
+  (`managed_payments[enabled]`), on by default; a product sets `managedPayments: false` to opt out. Only digital,
+  fully automated products qualify. With it on, Checkout refuses `automatic_tax`, `tax_id_collection`,
+  `payment_method_types`, shipping and statement-descriptor options: don't add them.
 - Checkout Sessions carry `metadata.appUrl`; the webhook ignores sessions whose `appUrl` isn't this app's
   `APP_URL`, because every app and environment on the Stripe account receives every event.
 - The webhook verifies the signature on the raw body (`constructEventAsync`), records the event id in
   `stripe_event` in the same D1 batch as its effects, and ignores redeliveries. Effects are idempotent upserts that
   never downgrade a paid purchase. Put emails or API calls triggered by an event on a Queue keyed on the event id.
+- Refunds revoke: a full refund (`charge.refunded`) moves the purchase to `refunded`, a lost dispute
+  (`charge.dispute.closed`) to `charged_back`; both are final. They find the purchase by PaymentIntent and are
+  recorded in `payment_revocation` first, so one that arrives before `checkout.session.completed` still applies.
+  Partial refunds keep access. Gate what a purchase unlocks on `hasPaidPurchase` (status `paid` only).
 - Local webhooks: Zach runs
-  `stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:5173/api/stripe/webhook`
+  `stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,charge.refunded,charge.dispute.closed --forward-to localhost:5173/api/stripe/webhook`
   and pastes the printed `whsec_...` into `.dev.vars` as `STRIPE_WEBHOOK_SECRET`, with a test key
-  (`sk_test_`/`rk_test_`) as `STRIPE_SECRET_KEY`. The Stripe CLI requires `--events`: the list is `CHECKOUT_EVENTS`
+  (`sk_test_`/`rk_test_`) as `STRIPE_SECRET_KEY`. The Stripe CLI requires `--events`: the list is `WEBHOOK_EVENTS`
   in `app/lib/stripe-events.ts`, and `test/node/stripe-events.test.ts` keeps the docs in step
   with it. Test card: 4242 4242 4242 4242, any future date, any CVC.
 
@@ -210,7 +219,8 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 5. Deploy the preview by following [docs/deploy.md](docs/deploy.md): exact PowerShell commands for the database,
    the Stripe webhook endpoint (`<APP_URL>/api/stripe/webhook`, events `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
-   `checkout.session.expired`), Resend, the secrets, the deploy and the smoke test. Zach runs every step that
+   `checkout.session.expired`, `charge.refunded`, `charge.dispute.closed`), Managed Payments on in test mode,
+   Resend, the secrets, the deploy and the smoke test. Zach runs every step that
    changes Cloudflare, Stripe or Resend.
 6. Production follows the same steps with `--env production` and the `:production` scripts, after setting its
    database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
@@ -236,6 +246,9 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - Stripe webhook idempotency through `stripe_event` (recorded in the same D1 batch as the effects), upserts that
   never downgrade a paid purchase, and `metadata.appUrl` to ignore other apps' and environments' sessions.
   (Zach, 2026-12-04)
+- Stripe Managed Payments for every digital app that takes real payments, set explicitly on each Checkout Session,
+  on by default, with tax code `txcd_10103000` (personal) or `txcd_10103001` (business); a full refund or a lost
+  dispute revokes the purchase. (Zach, 2026-12-05)
 - shadcn/ui `radix-vega` style, Atkinson Hyperlegible Next, and dark mode that follows the system setting.
   (Zach, 2026-12-04)
 - Tests in workerd through `@cloudflare/vitest-plugin`; exact version pins, with install scripts allowed only

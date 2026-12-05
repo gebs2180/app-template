@@ -102,6 +102,8 @@ const STATUS_LABEL: Record<PurchaseStatus, string> = {
   paid: "Paid",
   failed: "Failed",
   expired: "Expired",
+  refunded: "Refunded",
+  charged_back: "Charged back",
 };
 
 const STATUS_VARIANT: Record<PurchaseStatus, "default" | "secondary" | "destructive" | "outline"> = {
@@ -109,6 +111,8 @@ const STATUS_VARIANT: Record<PurchaseStatus, "default" | "secondary" | "destruct
   paid: "default",
   failed: "destructive",
   expired: "outline",
+  refunded: "outline",
+  charged_back: "destructive",
 };
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
