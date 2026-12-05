@@ -160,8 +160,9 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
   headers from `public/_headers`.
 - `/healthz` checks D1. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
   never log secrets, tokens, cookies or URLs with query strings.
-- Errors go through `reportError` (`app/lib/observability.server.ts`); it explains where Sentry plugs in once there
-  is a DSN.
+- Errors go through `reportError` (`app/lib/observability.server.ts`), which logs 4xx route responses as
+  `http.not_found` (info) or `http.client_error` (warn) and everything else as `error.unhandled`; it explains
+  where Sentry plugs in once there is a DSN.
 
 ## Tests
 
