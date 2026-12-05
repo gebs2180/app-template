@@ -63,7 +63,7 @@
     "preview": {
       // The Autoshed lab account (`npx wrangler whoami` prints its Account ID). Not a secret. Not inherited:
       // production repeats it, so a deploy can never land in another account.
-      "account_id": "REPLACE_WITH_LAB_ACCOUNT_ID",
+      "account_id": "5e36ff3b0d724c5ae832f7c8b4886076",
       // A Workers Custom Domain: on deploy, Cloudflare creates the DNS record and certificate for this exact host.
       // That record is more specific than the zone's proxied wildcard `*` record, so it wins for this host only.
       // APP_URL below must be the same origin. `npm run new-app` resets the host to a placeholder.
@@ -87,7 +87,7 @@
           "binding": "DB",
           "database_name": "app-template-preview",
           // From `npx wrangler d1 create app-template-preview`.
-          "database_id": "REPLACE_WITH_PREVIEW_DATABASE_ID",
+          "database_id": "722c6a54-d1ef-402e-9f37-fd1a6c553f10",
           "migrations_dir": "migrations",
         },
       ],
@@ -101,7 +101,7 @@
     // -------------------------------------------------------------- production
     "production": {
       // The same lab account as preview.
-      "account_id": "REPLACE_WITH_LAB_ACCOUNT_ID",
+      "account_id": "5e36ff3b0d724c5ae832f7c8b4886076",
       "vars": {
         "APP_ENV": "production",
         "APP_URL": "https://REPLACE_ME.example",
