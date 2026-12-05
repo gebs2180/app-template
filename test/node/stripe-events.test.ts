@@ -12,6 +12,14 @@ import { CHECKOUT_EVENTS } from "../../app/lib/stripe-events.ts";
 const root = resolve(import.meta.dirname, "../..");
 const DOCS = ["README.md", "CLAUDE.md", ".dev.vars.example", "app/routes/api.stripe-webhook.ts"];
 
+describe("docs/deploy.md", () => {
+  it("subscribes the webhook endpoint to exactly the handled events", () => {
+    const runbook = readFileSync(resolve(root, "docs/deploy.md"), "utf8");
+    const listed = new Set(runbook.match(/checkout\.session\.[a-z_]+/g));
+    expect([...listed].sort()).toEqual([...CHECKOUT_EVENTS].sort());
+  });
+});
+
 describe("stripe listen commands", () => {
   for (const file of DOCS) {
     it(`${file} forwards exactly the handled events`, () => {
