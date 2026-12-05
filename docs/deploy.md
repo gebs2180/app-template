@@ -1,8 +1,8 @@
-# Deploying the preview
+# Deploying and tearing down the preview
 
-A runbook for the first deploy of the template's `preview` environment to **https://template.autoshed.app**, from
-Windows PowerShell in the repository root. New apps follow the same steps with their own slug and host (see
-"Start a new app" in [CLAUDE.md](../CLAUDE.md)).
+A runbook for the first deploy of this app's `preview` environment to **https://template.autoshed.app**, and for
+removing it again, from Windows PowerShell in the repository root. `npm run new-app` rewrites the names and the
+host in this file (see "Start a new app" in [CLAUDE.md](../CLAUDE.md)).
 
 Steps marked **Zach** change Cloudflare, Stripe or Resend. Only Zach runs them, in his own shell. Secrets never go
 into a chat, a file in the repository or a commit: each one is typed or piped straight into `wrangler secret put`.
@@ -17,6 +17,7 @@ AAAA `100::`, DNSSEC, Full (strict) TLS), a deploy API token for that account, a
 ## 0. Prerequisites
 
 - Node 24 and `npm.cmd ci` done; `main` checked out and up to date (`git switch main; git pull`).
+- Your shell is in this app's folder. Every command below acts on the app whose `wrangler.jsonc` is there.
 - `wrangler.jsonc` `env.preview` already serves `template.autoshed.app` as a Workers Custom Domain. On deploy,
   Cloudflare creates an explicit DNS record and a certificate for that host. The explicit record is more
   specific than the wildcard `*` record, so it takes over this one host and the wildcard keeps serving the rest.
@@ -24,7 +25,13 @@ AAAA `100::`, DNSSEC, Full (strict) TLS), a deploy API token for that account, a
 
 ## 1. Sign in to the lab account (Zach)
 
-Use one of these:
+Check first (read-only). If this already shows the lab account, go to step 2:
+
+```powershell
+npx.cmd wrangler whoami
+```
+
+Otherwise use one of these:
 
 ```powershell
 npx.cmd wrangler login
@@ -36,15 +43,8 @@ Or put the deploy API token in this shell only (it isn't saved anywhere). Paste 
 $env:CLOUDFLARE_API_TOKEN = [System.Net.NetworkCredential]::new("", (Read-Host -AsSecureString "Cloudflare API token")).Password
 ```
 
-Then check which account you are in (read-only):
-
-```powershell
-npx.cmd wrangler whoami
-```
-
-The output must show the **lab** account (not Rawmark's or Combpatible's). Its **Account ID** goes into
-`wrangler.jsonc` as `account_id` in `env.preview` and `env.production`, replacing `REPLACE_WITH_LAB_ACCOUNT_ID`.
-It isn't a secret: paste it into the build session, which commits it.
+Then run `whoami` again. It must show the **lab** account (not Rawmark's or Combpatible's), with the same
+**Account ID** as `account_id` in `wrangler.jsonc`.
 
 `wrangler login` can create Custom Domains. If you deploy with the API token and step 7 fails with an
 authentication error on the domain, the token is missing a permission for Custom Domains. Run
@@ -53,13 +53,13 @@ authentication error on the domain, the token is missing a permission for Custom
 ## 2. Create the preview database (Zach)
 
 ```powershell
-npx.cmd wrangler d1 create app-template-preview
+npx.cmd wrangler d1 create app-template-preview --config wrangler.jsonc
 ```
 
-If Wrangler offers to add the database to the config, answer **No**. Copy the printed `database_id` (a UUID, not
-a secret). It replaces `REPLACE_WITH_PREVIEW_DATABASE_ID` in `env.preview.d1_databases`. Paste it into the build
-session, which commits it with the account id through a small PR. Wait for that PR to merge, then
-`git switch main; git pull` before step 3.
+If Wrangler offers to add the database to the config, answer **No**. The printed `database_id` (a UUID, not a
+secret) replaces `REPLACE_WITH_PREVIEW_DATABASE_ID` in `env.preview.d1_databases`. A build session can read it
+itself with `npx.cmd wrangler d1 list --config wrangler.jsonc` and commits it through a small PR. Wait for that PR
+to merge, then `git switch main; git pull` before step 3.
 
 ## 3. Apply the migrations (Zach)
 
@@ -85,7 +85,10 @@ In the **Autoshed** Stripe account, switch to **test mode** (or the test sandbox
 - Endpoint URL: `https://template.autoshed.app/api/stripe/webhook`.
 
 When it's created, open the destination and reveal its **Signing secret** (`whsec_...`). That value goes into
-`STRIPE_WEBHOOK_SECRET` in step 6, nowhere else.
+`STRIPE_WEBHOOK_SECRET` in step 6, nowhere else. For a deployed environment the webhook secret always comes from
+this dashboard endpoint, never from `stripe listen` (its secret only works for local forwarding).
+
+An app that doesn't take payments yet can skip this step: see "Without Stripe or Resend" in step 6.
 
 Every endpoint on the account receives every Checkout event, local `stripe listen` sessions included. The app
 ignores sessions whose `metadata.appUrl` isn't its own `APP_URL`, so one test account can serve all apps and
@@ -97,6 +100,9 @@ A deployed environment **can't run without Resend**. `parseConfig` refuses to st
 or `production` and `RESEND_API_KEY` is empty, and the Worker then answers 500 on every page, `/healthz`
 included. A placeholder key would get past that check, but sign-up would still fail: email verification is
 required, so nobody could confirm an account.
+
+`autoshed.app` is shared by every lab app and was verified once (Zach, 2026-12-04). While Resend shows it as
+**Verified**, go straight to item 4: each app gets its own sending key.
 
 1. In Resend, go to **Domains > Add domain**, enter `autoshed.app` and pick a region. Resend lists the DNS records
    to add: a DKIM `TXT` at `resend._domainkey`, and an `MX` and an SPF `TXT` at `send` (the bounce subdomain).
@@ -149,6 +155,26 @@ Check that all four are set (this prints names only, read-only):
 npx.cmd wrangler secret list --config wrangler.jsonc --env preview
 ```
 
+### Without Stripe or Resend
+
+The Worker refuses to start unless all four secrets are set and look right. For a throwaway copy, or an app that
+doesn't take payments or send email yet, these stand-ins pass the check without any real key. Checkout then fails,
+and so does sign-up if the Resend key is a stand-in. Skip the commands for the services you did set up.
+
+```powershell
+node -e "process.stdout.write(['sk', 'test', 'NotARealKey'].join('_'))" | npx.cmd wrangler secret put STRIPE_SECRET_KEY --config wrangler.jsonc --env preview
+```
+
+The webhook stand-in is random, so nobody can sign a fake event:
+
+```powershell
+node -e "process.stdout.write('whsec_' + require('node:crypto').randomBytes(24).toString('hex'))" | npx.cmd wrangler secret put STRIPE_WEBHOOK_SECRET --config wrangler.jsonc --env preview
+```
+
+```powershell
+node -e "process.stdout.write(['re', 'NotARealKey'].join('_'))" | npx.cmd wrangler secret put RESEND_API_KEY --config wrangler.jsonc --env preview
+```
+
 ## 7. Deploy (Zach)
 
 ```powershell
@@ -169,7 +195,7 @@ Read-only. It checks `/healthz` (configuration valid, D1 answering, version id),
 headers, that `/dashboard` turns anonymous visitors away, and that `GET /api/stripe/webhook` is refused. If
 `/healthz` answers 500, read the logs (step 9): `config.invalid` names the missing or wrong setting.
 
-Then check it by hand in a browser:
+Then, if Stripe and Resend have real keys, check it by hand in a browser:
 
 1. Sign up with a real address and open the emailed link.
 2. Buy the example product with test card `4242 4242 4242 4242`, any future date and any CVC.
@@ -178,7 +204,7 @@ Then check it by hand in a browser:
 ## 9. Live logs (anyone signed in)
 
 ```powershell
-npx.cmd wrangler tail app-template-preview --format pretty
+npx.cmd wrangler tail app-template-preview --format pretty --config wrangler.jsonc
 ```
 
 This streams requests and the app's JSON log lines (`config.invalid`, `stripe.webhook.processed`, `email.sent`,
@@ -190,17 +216,17 @@ and so on) until you press Ctrl+C. Logs never contain secrets, cookies or query 
 List the recent deployments and versions (read-only):
 
 ```powershell
-npx.cmd wrangler deployments list --name app-template-preview
+npx.cmd wrangler deployments list --name app-template-preview --config wrangler.jsonc
 ```
 
 Go back to the previous version, or name one from the list:
 
 ```powershell
-npx.cmd wrangler rollback --name app-template-preview --message "Why you rolled back"
+npx.cmd wrangler rollback --name app-template-preview --message "Why you rolled back" --config wrangler.jsonc
 ```
 
 ```powershell
-npx.cmd wrangler rollback <version-id> --name app-template-preview --message "Why you rolled back"
+npx.cmd wrangler rollback <version-id> --name app-template-preview --message "Why you rolled back" --config wrangler.jsonc
 ```
 
 A rollback swaps the Worker's code and configuration only. Two things stay as they are:
@@ -210,3 +236,54 @@ A rollback swaps the Worker's code and configuration only. Two things stay as th
 - **Secrets stay as they are.** If a deploy went wrong because of a secret, put the right value again with step 6.
 
 After a rollback, run the smoke test (step 8) again.
+
+## 11. Tear down
+
+For a dead app or a throwaway copy. **Never run this in the golden template's own repository**: its preview stays
+up. Deleting is **permanent**: check that every prompt names `app-template-preview` before you confirm. A production
+environment is removed the same way, with `--env production` and the `-production` names.
+
+1. **Keep the data, if anyone needs it (Zach).** The export holds users' email addresses and password hashes, so it
+   goes outside the repository:
+
+   ```powershell
+   npx.cmd wrangler d1 export app-template-preview --remote --config wrangler.jsonc --env preview --output "$HOME\app-template-preview.sql"
+   ```
+
+2. **Delete the Worker (Zach).** Its secrets and its Custom Domain `template.autoshed.app` go with it:
+
+   ```powershell
+   npx.cmd wrangler delete --config wrangler.jsonc --env preview
+   ```
+
+3. **Delete the database (Zach)**, after the Worker that uses it:
+
+   ```powershell
+   npx.cmd wrangler d1 delete app-template-preview --config wrangler.jsonc --env preview
+   ```
+
+   If the app turned on R2 or Queues in `wrangler.jsonc`, delete its buckets and queues too.
+
+4. **Outside Cloudflare's Workers and D1 (Zach).** In the Cloudflare dashboard, check that
+   `autoshed.app > DNS > Records` has no record left for `template.autoshed.app`. Leave the wildcard `*` record and
+   the domain's mail records. In Stripe, delete this app's webhook destination (step 4). In Resend, delete its API
+   key (step 5); the `autoshed.app` domain stays. Archive the GitHub repository if the app is gone for good.
+
+5. **Check (anyone, read-only).** The host falls back to the wildcard record, which has no server behind it, so this
+   prints `522`:
+
+   ```powershell
+   curl.exe -s -o NUL -w "%{http_code}" https://template.autoshed.app/healthz
+   ```
+
+   This fails with "This Worker does not exist on your account" (code 10007):
+
+   ```powershell
+   npx.cmd wrangler deployments list --name app-template-preview --config wrangler.jsonc
+   ```
+
+   And this no longer lists `app-template-preview`:
+
+   ```powershell
+   npx.cmd wrangler d1 list --config wrangler.jsonc
+   ```

@@ -2,7 +2,7 @@
  * Smoke test for a running app: local preview, a preview deployment or production.
  *
  *   npm run smoke -- http://localhost:5173
- *   npm run smoke -- https://app-template-preview.example.workers.dev
+ *   npm run smoke -- https://my-app.autoshed.app
  *
  * Checks /healthz (Worker up, configuration valid, D1 answering), the home page and its security headers, that
  * the dashboard turns anonymous visitors away, and that the Stripe webhook refuses GET. Read-only: it never signs

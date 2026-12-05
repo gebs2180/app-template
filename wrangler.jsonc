@@ -66,7 +66,7 @@
       "account_id": "5e36ff3b0d724c5ae832f7c8b4886076",
       // A Workers Custom Domain: on deploy, Cloudflare creates the DNS record and certificate for this exact host.
       // That record is more specific than the zone's proxied wildcard `*` record, so it wins for this host only.
-      // APP_URL below must be the same origin. `npm run new-app` resets the host to a placeholder.
+      // APP_URL below must be the same origin. `npm run new-app` sets both to <slug>.autoshed.app.
       "routes": [{ "pattern": "template.autoshed.app", "custom_domain": true }],
       // One origin only: no workers.dev or version preview URLs (Better Auth trusts APP_URL alone).
       "workers_dev": false,

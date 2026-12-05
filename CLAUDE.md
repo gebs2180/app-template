@@ -201,24 +201,22 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 
 1. Zach creates the repository from this template on GitHub and clones it.
 2. `npm install`, then `npm run new-app -- <slug> "<Display name>" "<One-line description>"`. The slug names the
-   Worker and its databases (`<slug>-preview`, `<slug>-production`).
-3. `npm run setup`, `npm run dev`, and check sign-up, the emailed link (in the terminal) and the dashboard.
+   Worker, its databases (`<slug>-preview`, `<slug>-production`) and its preview host, `<slug>.autoshed.app`. The
+   script also renames the app in this file, `README.md`, `DESIGN.md` and `docs/deploy.md`.
+3. `npm run setup`, `npm run dev`, and check sign-up, the emailed link (in the terminal) and the dashboard. Commit
+   the renamed files.
 4. Give the app its identity: accent color and voice in `DESIGN.md` and `app/app.css` together (the design-token
    test keeps them in step), and `/impeccable init` for `PRODUCT.md` if you use Impeccable.
-5. Zach: `npx wrangler d1 create <slug>-preview` and `npx wrangler d1 create <slug>-production`; paste each
-   `database_id` into `wrangler.jsonc`. Set `APP_URL` and `EMAIL_FROM` for both environments; `npm run typegen`.
-6. Zach: verify the sending domain in Resend; create the Stripe webhook endpoint
-   (`<APP_URL>/api/stripe/webhook`, events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-   `checkout.session.async_payment_failed`, `checkout.session.expired`); set the secrets for each environment:
-   `npx wrangler secret put BETTER_AUTH_SECRET --env preview` (and `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
-   `RESEND_API_KEY`).
-7. Zach: `npm run db:migrate:preview`, then `npm run deploy:preview`. Then `npm run smoke -- <preview URL>`.
-   [docs/deploy.md](docs/deploy.md) has steps 5 to 7 as exact PowerShell commands, written for the template's
-   preview at `template.autoshed.app`. A new app's preview host replaces `REPLACE_WITH_PREVIEW_HOST`, which
-   `new-app` puts in `routes` (a Workers Custom Domain) and `APP_URL`.
-8. Production follows the same steps with `--env production` and the `:production` scripts. Live Stripe keys and
+5. Deploy the preview by following [docs/deploy.md](docs/deploy.md): exact PowerShell commands for the database,
+   the Stripe webhook endpoint (`<APP_URL>/api/stripe/webhook`, events `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+   `checkout.session.expired`), Resend, the secrets, the deploy and the smoke test. Zach runs every step that
+   changes Cloudflare, Stripe or Resend.
+6. Production follows the same steps with `--env production` and the `:production` scripts, after setting its
+   database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
    `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
-9. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`.
+7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`.
+8. An app that is dropped gets torn down: [docs/deploy.md](docs/deploy.md), "Tear down".
 
 ## Decisions
 
