@@ -34,6 +34,9 @@ export function validateOptions(options: NewAppOptions): string[] {
     problems.push(`Slug "${options.slug}" must be lowercase letters, digits and single dashes, starting with a letter`);
   }
   if (options.slug === TEMPLATE_SLUG) problems.push(`Pick a slug other than "${TEMPLATE_SLUG}"`);
+  if (previewHost(options.slug) === TEMPLATE_PREVIEW_HOST) {
+    problems.push(`Pick another slug: ${TEMPLATE_PREVIEW_HOST} is the template's own preview`);
+  }
   if (!NAME.test(options.name.trim())) problems.push("Name must be 1-60 characters without quotes, < > or \\");
   if (options.description !== undefined && !DESCRIPTION.test(options.description.trim())) {
     problems.push("Description must be 1-100 characters without quotes, < > or \\");
@@ -42,17 +45,36 @@ export function validateOptions(options: NewAppOptions): string[] {
 }
 
 export const TEMPLATE_PREVIEW_HOST = "template.autoshed.app";
-export const PREVIEW_HOST_PLACEHOLDER = "REPLACE_WITH_PREVIEW_HOST";
+
+/** Lab apps each live on their own subdomain. */
+export const previewHost = (slug: string) => `${slug}.autoshed.app`;
 
 /**
- * A new app must not deploy onto the template's preview: reset its host (Custom Domain and APP_URL) and the
- * preview and production D1 ids to placeholders. The config check and `wrangler deploy` refuse placeholders.
- * The lab account id stays: every app deploys to the same account.
+ * Replaces the template's preview host, slug and name in one pass, so a new value that happens to contain one of
+ * them (a slug like "my-app-template") isn't replaced again.
+ */
+function renameText({ slug, name }: NewAppOptions): (content: string) => string {
+  const replacements: Record<string, string> = {
+    [TEMPLATE_PREVIEW_HOST]: previewHost(slug),
+    [TEMPLATE_SLUG]: slug,
+    [TEMPLATE_NAME]: name,
+  };
+  const pattern = new RegExp(
+    Object.keys(replacements)
+      .map((text) => text.replaceAll(".", "\\."))
+      .join("|"),
+    "g",
+  );
+  return (content) => content.replace(pattern, (match) => replacements[match] ?? match);
+}
+
+/**
+ * A new app must not deploy onto the template's databases: reset the preview and production D1 ids to placeholders,
+ * which `wrangler deploy` refuses. The lab account id stays: every app deploys to the same account.
  */
 export function resetDeployTargets(wrangler: string): string {
   let databaseName = "";
   return wrangler
-    .replaceAll(TEMPLATE_PREVIEW_HOST, PREVIEW_HOST_PLACEHOLDER)
     .split("\n")
     .map((line) => {
       databaseName = /"database_name":\s*"([^"]*)"/.exec(line)?.[1] ?? databaseName;
@@ -64,10 +86,32 @@ export function resetDeployTargets(wrangler: string): string {
     .join("\n");
 }
 
-/** The files the template's name appears in. Each edit returns the new content. */
+/** The README opens by describing the template: describe the new app instead. */
+function describeInReadme(content: string, description: string | undefined): string {
+  const origin = [
+    "Built from [gebs2180/app-template](https://github.com/gebs2180/app-template), the golden template of the",
+    "Autonomous App Lab: a server-rendered React app on Cloudflare Workers with accounts, a database and payments.",
+    "The lab's plan and decisions live in [gebs2180/autonomy](https://github.com/gebs2180/autonomy).",
+  ].join("\n");
+  const intro = description ? `${description}\n\n${origin}` : origin;
+  return content.replace(/The golden template every[\s\S]*?(?=\n\n)/, () => intro);
+}
+
+/** CLAUDE.md's "What this is" describes the template: say which app this is instead. */
+function describeInClaudeMd(content: string, { slug, name, description }: NewAppOptions): string {
+  const templateSentence = "Every app in the Autonomous App Lab starts as a copy of it.";
+  if (!content.includes(templateSentence)) return content;
+  const about = `This app is **${name}** (\`${slug}\`).${description ? ` ${description.trim()}` : ""}`;
+  return content
+    .replace("## What this is\n\n", () => `## What this is\n\n${about}\n\n`)
+    .replace(templateSentence, "It started as a copy of `gebs2180/app-template`.");
+}
+
+/** The files that name the template. Each edit returns the new content. */
 function edits(options: NewAppOptions): Record<string, (content: string) => string> {
   const { slug, name } = options;
   const description = options.description?.trim();
+  const rename = renameText(options);
   const json = (update: (value: Record<string, unknown>) => void) => (content: string) => {
     const value = JSON.parse(content) as Record<string, unknown>;
     update(value);
@@ -82,15 +126,19 @@ function edits(options: NewAppOptions): Record<string, (content: string) => stri
       const root = (lock.packages as Record<string, Record<string, unknown>> | undefined)?.[""];
       if (root) root.name = slug;
     }),
-    "wrangler.jsonc": (content) =>
-      resetDeployTargets(content).replaceAll(TEMPLATE_SLUG, slug).replaceAll(TEMPLATE_NAME, name),
+    "wrangler.jsonc": (content) => rename(resetDeployTargets(content)),
     "app/lib/site.ts": (content) => {
-      let next = content.replace(/name:\s*".*?",/s, `name: ${JSON.stringify(name)},`);
-      if (description) next = next.replace(/description:\s*".*?",/s, `description: ${JSON.stringify(description)},`);
+      let next = content.replace(/name:\s*".*?",/s, () => `name: ${JSON.stringify(name)},`);
+      if (description) {
+        next = next.replace(/description:\s*".*?",/s, () => `description: ${JSON.stringify(description)},`);
+      }
       return next;
     },
-    "DESIGN.md": (content) => content.replaceAll(TEMPLATE_NAME, name),
-    "README.md": (content) => content.replaceAll(TEMPLATE_NAME, name).replaceAll(TEMPLATE_SLUG, slug),
+    "DESIGN.md": rename,
+    // Rename first: the new intro links to the template, which must keep its name.
+    "README.md": (content) => describeInReadme(rename(content), description),
+    "CLAUDE.md": (content) => describeInClaudeMd(content, options),
+    "docs/deploy.md": rename,
   };
 }
 
@@ -121,15 +169,12 @@ export function nextSteps({ slug }: NewAppOptions): string {
   return `Next steps (CLAUDE.md, "Start a new app", has the details):
   1. npm run setup        local .dev.vars and local database
   2. npm run dev          http://localhost:5173
-  3. Zach: create the databases and paste their ids into wrangler.jsonc (env.preview, env.production):
-       npx wrangler d1 create ${slug}-preview
-       npx wrangler d1 create ${slug}-production
-  4. In wrangler.jsonc, set the preview host (${PREVIEW_HOST_PLACEHOLDER}, in routes and APP_URL), APP_URL and
-     EMAIL_FROM for production, then npm run typegen. docs/deploy.md has the first deploy, step by step.
-  5. Zach: set the secrets for each environment (npx wrangler secret put <NAME> --env preview):
-       BETTER_AUTH_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY
-  6. Zach: first deploy: npm run db:migrate:preview && npm run deploy:preview
-  7. npm run smoke -- <preview URL>`;
+  3. Commit the renamed files.
+  4. Deploy the preview at https://${previewHost(slug)} by following docs/deploy.md. Zach runs every step that
+     changes Cloudflare, Stripe or Resend, starting with:
+       npx wrangler d1 create ${slug}-preview --config wrangler.jsonc
+  5. Production comes later: create ${slug}-production, then set its database id, APP_URL, EMAIL_FROM and routes
+     (its host) in wrangler.jsonc.`;
 }
 
 function main(argv: string[]): void {

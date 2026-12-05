@@ -11,8 +11,8 @@ with accounts, a database and payments wired up, tested and locked down. The pla
 - **Payments**: Stripe Checkout in test mode, with a signed, idempotent webhook
 - **Ops**: `/healthz`, strict security headers (nonce-based CSP, HSTS), JSON logs, CI and Dependabot
 
-Building an app from it? Start with [CLAUDE.md](CLAUDE.md): commands, how to add tables and pages, the rules, and
-the new-app checklist.
+Working on the code? Start with [CLAUDE.md](CLAUDE.md): commands, how to add tables and pages, the rules, and the
+new-app checklist.
 
 ## Run it locally
 
@@ -64,4 +64,5 @@ database and secrets (`BETTER_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK
 with `npx wrangler secret put <NAME> --env <environment>`. The Worker validates its configuration on every request
 and refuses to serve with a missing secret, a placeholder value or a live Stripe key outside production.
 
-The preview runs at https://template.autoshed.app. [docs/deploy.md](docs/deploy.md) is the runbook for deploying it.
+The preview's address is https://template.autoshed.app. [docs/deploy.md](docs/deploy.md) is the runbook for deploying
+it and tearing it down.

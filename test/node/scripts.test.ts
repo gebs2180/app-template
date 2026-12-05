@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { nextSteps, renameApp, resetDeployTargets, validateOptions } from "../../scripts/new-app.ts";
+import { nextSteps, renameApp, resetDeployTargets, TEMPLATE_SLUG, validateOptions } from "../../scripts/new-app.ts";
 import { buildSeedSql, DEMO_EMAIL, generateDemoPassword } from "../../scripts/seed.ts";
 import { createDevVars } from "../../scripts/setup-local.ts";
 
@@ -16,7 +16,13 @@ const RENAMED_FILES = [
   "app/lib/site.ts",
   "DESIGN.md",
   "README.md",
+  "CLAUDE.md",
+  "docs/deploy.md",
 ];
+
+/** Renaming can only be tested on the template itself: an app made from it has nothing left to rename. */
+const inTemplate =
+  (JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as { name: string }).name === TEMPLATE_SLUG;
 
 let workDir: string | undefined;
 
@@ -38,7 +44,7 @@ afterEach(() => {
 describe("new-app", () => {
   const options = { slug: "card-ledger", name: "Card Ledger", description: "Keep track of a card collection." };
 
-  it("renames the app everywhere it is named", () => {
+  it.runIf(inTemplate)("renames the app everywhere it is named", () => {
     const root = copyTemplate();
     const changed = renameApp(root, options);
     expect(changed.sort()).toEqual([...RENAMED_FILES].sort());
@@ -58,8 +64,8 @@ describe("new-app", () => {
     expect(wrangler).toContain("Card Ledger <");
     // A new app never deploys onto the template's preview host or database.
     expect(wrangler).not.toContain("template.autoshed.app");
-    expect(wrangler).toContain('"pattern": "REPLACE_WITH_PREVIEW_HOST"');
-    expect(wrangler).toContain('"APP_URL": "https://REPLACE_WITH_PREVIEW_HOST"');
+    expect(wrangler).toContain('"pattern": "card-ledger.autoshed.app"');
+    expect(wrangler).toContain('"APP_URL": "https://card-ledger.autoshed.app"');
     expect(wrangler).toContain('"database_id": "REPLACE_WITH_PREVIEW_DATABASE_ID"');
     expect(wrangler).toContain('"database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID"');
 
@@ -67,6 +73,32 @@ describe("new-app", () => {
     expect(site).toContain('name: "Card Ledger",');
     expect(site).toContain('description: "Keep track of a card collection.",');
     expect(read("DESIGN.md")).not.toContain("App Template");
+
+    const runbook = read("docs/deploy.md");
+    expect(runbook).not.toMatch(/app-template|App Template|template\.autoshed\.app/);
+    expect(runbook).toContain("https://card-ledger.autoshed.app/api/stripe/webhook");
+    expect(runbook).toContain("wrangler d1 delete card-ledger-preview");
+
+    const readme = read("README.md");
+    expect(readme).toContain("# Card Ledger\n\nKeep track of a card collection.\n\nBuilt from");
+    expect(readme).toContain("https://card-ledger.autoshed.app");
+    expect(readme).not.toContain("The golden template every");
+    expect(readme).toContain("https://github.com/gebs2180/app-template");
+
+    const claude = read("CLAUDE.md");
+    expect(claude).toContain("This app is **Card Ledger** (`card-ledger`). Keep track of a card collection.");
+    expect(claude).toContain("It started as a copy of `gebs2180/app-template`.");
+    expect(claude).not.toContain("template.autoshed.app");
+  });
+
+  it.runIf(inTemplate)("doesn't rename a new value that contains a template one", () => {
+    const root = copyTemplate();
+    renameApp(root, { slug: "my-app-template", name: "My App Template $& Co" });
+    const wrangler = readFileSync(join(root, "wrangler.jsonc"), "utf8");
+    expect(wrangler).toContain('"pattern": "my-app-template.autoshed.app"');
+    expect(wrangler).toContain('"database_name": "my-app-template-preview"');
+    expect(wrangler).toContain("My App Template $& Co <");
+    expect(readFileSync(join(root, "app/lib/site.ts"), "utf8")).toContain('name: "My App Template $& Co",');
   });
 
   it("resets the preview and production database ids, and keeps the local one", () => {
@@ -90,7 +122,7 @@ describe("new-app", () => {
     ]);
   });
 
-  it("refuses to run twice unless forced", () => {
+  it.runIf(inTemplate)("refuses to run twice unless forced", () => {
     const root = copyTemplate();
     renameApp(root, options);
     expect(() => renameApp(root, { ...options, slug: "other-name" })).toThrow(/already named "card-ledger"/);
@@ -103,6 +135,7 @@ describe("new-app", () => {
     ["cards-", "trailing dash"],
     ["card--ledger", "double dash"],
     ["app-template", "template slug"],
+    ["template", "the template's preview host"],
     ["a".repeat(41), "too long"],
   ])("rejects the slug %s (%s)", (slug) => {
     expect(validateOptions({ slug, name: "Fine" })).not.toEqual([]);
