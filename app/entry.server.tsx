@@ -1,7 +1,7 @@
 /**
  * Renders HTML documents. Based on React Router's default web entry, plus:
  * - a per-request CSP nonce, passed to React Router's scripts and to the Content-Security-Policy header;
- * - `handleError`, which reports unexpected server errors (the Sentry hook point, see observability.server.ts).
+ * - `handleError`, which reports server errors and logs 4xx route responses (see observability.server.ts).
  */
 import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";

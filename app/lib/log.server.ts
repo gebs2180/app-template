@@ -10,6 +10,8 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 
+import { isRouteErrorResponse } from "react-router";
+
 export type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogFields = Record<string, unknown>;
 
@@ -40,6 +42,19 @@ function scrubQueryParams(text: string): string {
   return text.replace(/^params: .*$/gm, "params: [redacted]");
 }
 
+function statusLine(status: number, statusText: string): string {
+  return `${status} ${statusText}`.trim();
+}
+
+/** JSON for a thrown value that isn't an Error, with sensitive field names redacted: never "[object Object]". */
+function describeObject(value: object): string {
+  try {
+    return JSON.stringify(sanitize(value));
+  } catch {
+    return "Unserializable object";
+  }
+}
+
 export function serializeError(error: unknown): LogFields {
   if (error instanceof Error) {
     return {
@@ -48,11 +63,24 @@ export function serializeError(error: unknown): LogFields {
       stack: error.stack === undefined ? undefined : scrubQueryParams(error.stack),
     };
   }
+  // Only the status of a response: bodies, headers and URLs can carry user data or tokens.
+  if (error instanceof Response) {
+    const { status, statusText } = error;
+    return { name: "Response", status, statusText, message: statusLine(status, statusText) };
+  }
+  // React Router's form of a thrown `data()` or of its own routing errors, which carry the underlying Error.
+  if (isRouteErrorResponse(error)) {
+    const { status, statusText } = error;
+    const cause = "error" in error && error.error instanceof Error ? serializeError(error.error) : undefined;
+    const message = [statusLine(status, statusText), cause?.message].filter(Boolean).join(": ");
+    return { name: "ErrorResponse", status, statusText, message, stack: cause?.stack };
+  }
+  if (typeof error === "object" && error !== null) return { message: scrubQueryParams(describeObject(error)) };
   return { message: scrubQueryParams(String(error)) };
 }
 
 function sanitize(value: unknown, depth = 0): unknown {
-  if (value instanceof Error) return serializeError(value);
+  if (value instanceof Error || value instanceof Response || isRouteErrorResponse(value)) return serializeError(value);
   if (value === null || typeof value !== "object" || depth > 4) return value;
   if (Array.isArray(value)) return value.map((item) => sanitize(item, depth + 1));
   const out: LogFields = {};

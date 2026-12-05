@@ -64,6 +64,23 @@ describe("structured logging", () => {
     expect(error.mock.calls[0]?.[0]).toMatchObject({ error: { name: "Error", message: "nope" } });
   });
 
+  it("never writes a thrown response or object as [object Object]", () => {
+    expect(serializeError(new Response(null, { status: 502, statusText: "Bad Gateway" }))).toMatchObject({
+      status: 502,
+      message: "502 Bad Gateway",
+    });
+    expect(serializeError({ code: 7, sessionToken: "abc" })).toEqual({
+      message: '{"code":7,"sessionToken":"[redacted]"}',
+    });
+    const circular: Record<string, unknown> = {};
+    circular.self = circular;
+    expect(serializeError(circular).message).toBe("Unserializable object");
+
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    log.info("upstream.answered", { response: new Response(null, { status: 429, statusText: "Too Many Requests" }) });
+    expect(info.mock.calls[0]?.[0]).toMatchObject({ response: { message: "429 Too Many Requests" } });
+  });
+
   it("keeps reset tokens and query parameters out of log lines", () => {
     expect(loggablePath("/api/auth/reset-password/AbCdEf123456")).toBe("/api/auth/reset-password/[redacted]");
     expect(loggablePath("/dashboard")).toBe("/dashboard");
