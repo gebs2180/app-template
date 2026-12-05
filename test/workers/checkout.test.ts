@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { purchase } from "~/db/schema";
+import { EXAMPLE_PRODUCT, PRODUCTS, type Product } from "~/lib/products";
 import { action } from "~/routes/dashboard";
 
 import { APP_URL, createAppContext, createSignedInUser, post, routeArgs, testEnv, thrownBy } from "./helpers";
@@ -61,12 +62,28 @@ describe("checkout", () => {
     expect(call?.body.get("metadata[userId]")).toBe(buyer.id);
     expect(call?.body.get("metadata[appUrl]")).toBe(APP_URL);
     expect(call?.body.get("line_items[0][price_data][unit_amount]")).toBe("500");
+    expect(call?.body.get("line_items[0][price_data][product_data][tax_code]")).toBe(EXAMPLE_PRODUCT.taxCode);
     expect(call?.body.get("success_url")).toBe(
       "http://localhost:5173/checkout/success?session_id={CHECKOUT_SESSION_ID}",
     );
 
     const row = await app.db.select().from(purchase).where(eq(purchase.id, session.id)).get();
     expect(row).toMatchObject({ status: "pending", userId: buyer.id, productId: "example-product" });
+  });
+
+  it("gives every product a Stripe tax code", () => {
+    // A product without a tax code must not compile: `npm run typecheck` fails if this line stops being an error.
+    // @ts-expect-error -- taxCode is required
+    const untaxed: Product = {
+      id: "untaxed",
+      name: "Untaxed",
+      description: "No tax code",
+      unitAmount: 100,
+      currency: "usd",
+    };
+    expect(untaxed.taxCode).toBeUndefined();
+
+    for (const product of PRODUCTS) expect(product.taxCode).toMatch(/^txcd_\d{8}$/);
   });
 
   it("refuses unknown products without calling Stripe", async () => {

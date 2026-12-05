@@ -14,6 +14,7 @@ import type { Database } from "../db/client.server";
 import { purchase, stripeEvent, user, type PurchaseStatus } from "../db/schema";
 import { log } from "./log.server";
 import type { Product } from "./products";
+import type { CheckoutEventType } from "./stripe-events";
 
 export async function createCheckoutSession(options: {
   stripe: Stripe;
@@ -31,7 +32,9 @@ export async function createCheckoutSession(options: {
         price_data: {
           currency: product.currency,
           unit_amount: product.unitAmount,
-          product_data: { name: product.name, description: product.description },
+          // Stripe Tax and Managed Payments need a tax code on every product; without one Checkout fails when they
+          // are on ("product tax code is missing").
+          product_data: { name: product.name, description: product.description, tax_code: product.taxCode },
         },
       },
     ],
@@ -85,12 +88,6 @@ function upsertPurchase(
       setWhere: onlyIf,
     });
 }
-
-type CheckoutEventType =
-  | "checkout.session.completed"
-  | "checkout.session.async_payment_succeeded"
-  | "checkout.session.async_payment_failed"
-  | "checkout.session.expired";
 
 function checkoutEffect(db: Database, type: CheckoutEventType, session: Stripe.Checkout.Session) {
   switch (type) {

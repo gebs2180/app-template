@@ -125,14 +125,21 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 
 - Products live in `app/lib/products.ts` (prices in cents). Checkout: `createCheckoutSession` in
   `app/lib/payments.server.ts`; the success page only reads the purchase, the webhook marks it paid.
+- Every product needs a Stripe product tax code (`taxCode`, from https://docs.stripe.com/tax/tax-codes), sent as
+  `product_data.tax_code`. With Managed Payments or Stripe Tax on, Checkout fails without one ("product tax code
+  is missing"); with one, checkouts work whether or not they are on. The example uses `txcd_10103000` (SaaS,
+  personal use); pick the code that fits what the app sells. A product without one fails typecheck.
 - Checkout Sessions carry `metadata.appUrl`; the webhook ignores sessions whose `appUrl` isn't this app's
   `APP_URL`, because every app and environment on the Stripe account receives every event.
 - The webhook verifies the signature on the raw body (`constructEventAsync`), records the event id in
   `stripe_event` in the same D1 batch as its effects, and ignores redeliveries. Effects are idempotent upserts that
   never downgrade a paid purchase. Put emails or API calls triggered by an event on a Queue keyed on the event id.
-- Local webhooks: Zach runs `stripe listen --forward-to localhost:5173/api/stripe/webhook` and pastes the printed
-  `whsec_...` into `.dev.vars` as `STRIPE_WEBHOOK_SECRET`, with a test key (`sk_test_`/`rk_test_`) as
-  `STRIPE_SECRET_KEY`. Test card: 4242 4242 4242 4242, any future date, any CVC.
+- Local webhooks: Zach runs
+  `stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:5173/api/stripe/webhook`
+  and pastes the printed `whsec_...` into `.dev.vars` as `STRIPE_WEBHOOK_SECRET`, with a test key
+  (`sk_test_`/`rk_test_`) as `STRIPE_SECRET_KEY`. The Stripe CLI requires `--events`: the list is `CHECKOUT_EVENTS`
+  in `app/lib/stripe-events.ts`, and `test/node/stripe-events.test.ts` keeps the docs in step
+  with it. Test card: 4242 4242 4242 4242, any future date, any CVC.
 
 ## Configuration and secrets
 

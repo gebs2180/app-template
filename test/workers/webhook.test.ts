@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { purchase, stripeEvent } from "~/db/schema";
+import { CHECKOUT_EVENTS } from "~/lib/stripe-events";
 import { createStripe } from "~/lib/stripe.server";
 import { action, loader } from "~/routes/api.stripe-webhook";
 
@@ -162,6 +163,15 @@ describe("Stripe webhook: processing", () => {
       .where(eq(stripeEvent.id, "evt_test_paid"))
       .get();
     expect(recorded).toMatchObject({ type: "checkout.session.completed", livemode: false });
+  });
+
+  it("acts on every event in CHECKOUT_EVENTS (the list stripe listen and the dashboard subscribe to)", async () => {
+    for (const type of CHECKOUT_EVENTS) {
+      const id = `cs_test_each_${type.replaceAll(".", "_")}`;
+      const response = await deliverSigned(checkoutEvent(type, { id, payment_status: "unpaid" }));
+      expect(response.status).toBe(200);
+      expect(await purchaseRow(id), `${type} left no purchase`).toBeDefined();
+    }
   });
 
   it("processes a redelivered event once", async () => {
