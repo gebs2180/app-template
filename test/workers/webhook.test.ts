@@ -2,7 +2,8 @@ import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { purchase, stripeEvent } from "~/db/schema";
+import { paymentRevocation, purchase, stripeEvent } from "~/db/schema";
+import { hasPaidPurchase } from "~/lib/payments.server";
 import { CHECKOUT_EVENTS } from "~/lib/stripe-events";
 import { createStripe } from "~/lib/stripe.server";
 import { action, loader } from "~/routes/api.stripe-webhook";
@@ -27,7 +28,7 @@ beforeEach(async () => {
 
 function checkoutEvent(
   type: string,
-  session: { id: string; payment_status?: string; client_reference_id?: string | null },
+  session: { id: string; payment_status?: string; client_reference_id?: string | null; payment_intent?: string },
   eventId = `evt_test_${++eventCounter}`,
 ): string {
   return JSON.stringify({
@@ -49,6 +50,46 @@ function checkoutEvent(
       },
     },
   });
+}
+
+function eventJson(type: string, object: Record<string, unknown>, eventId: string): string {
+  return JSON.stringify({
+    id: eventId,
+    object: "event",
+    type,
+    api_version: "2026-11-18.endive",
+    created: 1_796_400_000,
+    livemode: false,
+    data: { object },
+  });
+}
+
+function refundEvent(
+  paymentIntent: string,
+  options: { refunded?: boolean; metadata?: Record<string, string> } = {},
+  eventId = `evt_test_${++eventCounter}`,
+): string {
+  return eventJson(
+    "charge.refunded",
+    {
+      id: `ch_test_${eventCounter}`,
+      object: "charge",
+      amount: 500,
+      amount_refunded: options.refunded === false ? 100 : 500,
+      refunded: options.refunded ?? true,
+      payment_intent: paymentIntent,
+      metadata: options.metadata ?? { userId, productId: "example-product", appUrl: APP_URL },
+    },
+    eventId,
+  );
+}
+
+function disputeClosedEvent(paymentIntent: string, status: string, eventId = `evt_test_${++eventCounter}`): string {
+  return eventJson(
+    "charge.dispute.closed",
+    { id: `dp_test_${eventCounter}`, object: "dispute", status, charge: "ch_test_x", payment_intent: paymentIntent },
+    eventId,
+  );
 }
 
 async function signature(payload: string, secret = env.STRIPE_WEBHOOK_SECRET): Promise<string> {
@@ -254,5 +295,135 @@ describe("Stripe webhook: processing", () => {
     });
     const response = await deliverSigned(payload);
     expect(response.status).toBe(200);
+  });
+});
+
+describe("Stripe webhook: refunds and disputes", () => {
+  async function revocationRow(paymentIntentId: string) {
+    return createAppContext()
+      .app.db.select()
+      .from(paymentRevocation)
+      .where(eq(paymentRevocation.paymentIntentId, paymentIntentId))
+      .get();
+  }
+
+  async function paidFor() {
+    return hasPaidPurchase(createAppContext().app.db, userId, "example-product");
+  }
+
+  it("revokes a paid purchase when its charge is fully refunded", async () => {
+    await deliverSigned(checkoutEvent("checkout.session.completed", { id: "cs_test_refund", payment_intent: "pi_r1" }));
+    expect((await purchaseRow("cs_test_refund"))?.paymentIntentId).toBe("pi_r1");
+    expect(await paidFor()).toBe(true);
+
+    const response = await deliverSigned(refundEvent("pi_r1"));
+
+    expect(response.status).toBe(200);
+    expect((await purchaseRow("cs_test_refund"))?.status).toBe("refunded");
+    expect(await paidFor()).toBe(false);
+    expect(await revocationRow("pi_r1")).toMatchObject({ status: "refunded" });
+  });
+
+  it("keeps access after a partial refund", async () => {
+    await deliverSigned(
+      checkoutEvent("checkout.session.completed", { id: "cs_test_partial", payment_intent: "pi_p1" }),
+    );
+    await deliverSigned(refundEvent("pi_p1", { refunded: false }));
+    expect((await purchaseRow("cs_test_partial"))?.status).toBe("paid");
+    expect(await revocationRow("pi_p1")).toBeUndefined();
+  });
+
+  it("processes a redelivered refund event once", async () => {
+    await deliverSigned(
+      checkoutEvent("checkout.session.completed", { id: "cs_test_dup_ref", payment_intent: "pi_d1" }),
+    );
+
+    // First delivery: a partial refund, which changes nothing.
+    const first = await deliverSigned(refundEvent("pi_d1", { refunded: false }, "evt_dup_refund"));
+    expect(await first.json()).toEqual({ received: true, duplicate: false });
+
+    // Same event id, now claiming a full refund: proof that the redelivery is skipped.
+    const again = await deliverSigned(refundEvent("pi_d1", {}, "evt_dup_refund"));
+    expect(await again.json()).toEqual({ received: true, duplicate: true });
+    expect((await purchaseRow("cs_test_dup_ref"))?.status).toBe("paid");
+    expect(await revocationRow("pi_d1")).toBeUndefined();
+
+    // A real full refund, delivered twice, revokes once and leaves one revocation record.
+    await deliverSigned(refundEvent("pi_d1", {}, "evt_full_refund"));
+    const twice = await deliverSigned(refundEvent("pi_d1", {}, "evt_full_refund"));
+    expect(await twice.json()).toEqual({ received: true, duplicate: true });
+    expect((await purchaseRow("cs_test_dup_ref"))?.status).toBe("refunded");
+    expect(await revocationRow("pi_d1")).toMatchObject({ stripeEventId: "evt_full_refund" });
+  });
+
+  it("ignores refunds of another app's payments", async () => {
+    await deliverSigned(checkoutEvent("checkout.session.completed", { id: "cs_test_mine", payment_intent: "pi_mine" }));
+
+    // Another app's PaymentIntent metadata: skipped outright, nothing recorded.
+    const otherApp = refundEvent("pi_mine", { metadata: { appUrl: "https://other-app.example.test" } });
+    expect((await deliverSigned(otherApp)).status).toBe(200);
+    expect((await purchaseRow("cs_test_mine"))?.status).toBe("paid");
+    expect(await revocationRow("pi_mine")).toBeUndefined();
+
+    // No metadata and a PaymentIntent this app never saw: no purchase of this app changes.
+    expect((await deliverSigned(refundEvent("pi_someone_else", { metadata: {} }))).status).toBe(200);
+    expect((await purchaseRow("cs_test_mine"))?.status).toBe("paid");
+  });
+
+  it("handles a refund that arrives before its checkout.session.completed", async () => {
+    await deliverSigned(refundEvent("pi_early"));
+    expect(await revocationRow("pi_early")).toMatchObject({ status: "refunded" });
+
+    await deliverSigned(
+      checkoutEvent("checkout.session.completed", { id: "cs_test_early", payment_intent: "pi_early" }),
+    );
+    expect((await purchaseRow("cs_test_early"))?.status).toBe("refunded");
+    expect(await paidFor()).toBe(false);
+
+    // Delayed payment: the refund lands between completed (unpaid) and async_payment_succeeded.
+    await deliverSigned(
+      checkoutEvent("checkout.session.completed", {
+        id: "cs_test_early_async",
+        payment_status: "unpaid",
+        payment_intent: "pi_early_async",
+      }),
+    );
+    await deliverSigned(refundEvent("pi_early_async"));
+    await deliverSigned(
+      checkoutEvent("checkout.session.async_payment_succeeded", {
+        id: "cs_test_early_async",
+        payment_intent: "pi_early_async",
+      }),
+    );
+    expect((await purchaseRow("cs_test_early_async"))?.status).toBe("refunded");
+  });
+
+  it("never moves a refunded purchase back", async () => {
+    await deliverSigned(checkoutEvent("checkout.session.completed", { id: "cs_test_final", payment_intent: "pi_f1" }));
+    await deliverSigned(refundEvent("pi_f1"));
+    for (const type of CHECKOUT_EVENTS) {
+      await deliverSigned(checkoutEvent(type, { id: "cs_test_final", payment_intent: "pi_f1" }));
+    }
+    await deliverSigned(disputeClosedEvent("pi_f1", "lost"));
+    expect((await purchaseRow("cs_test_final"))?.status).toBe("refunded");
+  });
+
+  it("revokes a purchase whose dispute was lost, and keeps one whose dispute was won", async () => {
+    await deliverSigned(checkoutEvent("checkout.session.completed", { id: "cs_test_lost", payment_intent: "pi_lost" }));
+    await deliverSigned(checkoutEvent("checkout.session.completed", { id: "cs_test_won", payment_intent: "pi_won" }));
+
+    await deliverSigned(disputeClosedEvent("pi_lost", "lost"));
+    await deliverSigned(disputeClosedEvent("pi_won", "won"));
+    await deliverSigned(disputeClosedEvent("pi_won", "warning_closed"));
+
+    expect((await purchaseRow("cs_test_lost"))?.status).toBe("charged_back");
+    expect((await purchaseRow("cs_test_won"))?.status).toBe("paid");
+    expect(await revocationRow("pi_won")).toBeUndefined();
+  });
+
+  it("ignores refunds of charges without a PaymentIntent", async () => {
+    const payload = JSON.parse(refundEvent("unused")) as { data: { object: Record<string, unknown> } };
+    payload.data.object.payment_intent = null;
+    expect((await deliverSigned(JSON.stringify(payload))).status).toBe(200);
   });
 });

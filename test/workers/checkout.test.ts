@@ -1,8 +1,11 @@
+import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { purchase } from "~/db/schema";
-import { EXAMPLE_PRODUCT, PRODUCTS, type Product } from "~/lib/products";
+import { createCheckoutSession } from "~/lib/payments.server";
+import { EXAMPLE_PRODUCT, PRODUCTS, TAX_CODES, usesManagedPayments, type Product } from "~/lib/products";
+import { createStripe } from "~/lib/stripe.server";
 import { action } from "~/routes/dashboard";
 
 import { APP_URL, createAppContext, createSignedInUser, post, routeArgs, testEnv, thrownBy } from "./helpers";
@@ -63,6 +66,9 @@ describe("checkout", () => {
     expect(call?.body.get("metadata[appUrl]")).toBe(APP_URL);
     expect(call?.body.get("line_items[0][price_data][unit_amount]")).toBe("500");
     expect(call?.body.get("line_items[0][price_data][product_data][tax_code]")).toBe(EXAMPLE_PRODUCT.taxCode);
+    // Managed Payments is set explicitly on every session (on unless the product turns it off).
+    expect(call?.body.get("managed_payments[enabled]")).toBe("true");
+    expect(call?.body.get("payment_intent_data[metadata][appUrl]")).toBe(APP_URL);
     expect(call?.body.get("success_url")).toBe(
       "http://localhost:5173/checkout/success?session_id={CHECKOUT_SESSION_ID}",
     );
@@ -84,6 +90,34 @@ describe("checkout", () => {
     expect(untaxed.taxCode).toBeUndefined();
 
     for (const product of PRODUCTS) expect(product.taxCode).toMatch(/^txcd_\d{8}$/);
+  });
+
+  it("sends Managed Payments off only for a product that turns it off, with its business tax code", async () => {
+    const buyer = await createSignedInUser("managed-off@example.test");
+    const calls = stubStripe(() => Response.json({ ...session, id: "cs_test_managed_off" }));
+    const { app } = createAppContext();
+    const product: Product = {
+      ...EXAMPLE_PRODUCT,
+      id: "business-product",
+      taxCode: TAX_CODES.saasBusiness,
+      managedPayments: false,
+    };
+
+    await createCheckoutSession({
+      stripe: createStripe({
+        secretKey: env.STRIPE_SECRET_KEY,
+        webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+        mode: "test",
+      }),
+      db: app.db,
+      appUrl: APP_URL,
+      product,
+      customer: { id: buyer.id, email: "managed-off@example.test" },
+    });
+
+    expect(calls[0]?.body.get("managed_payments[enabled]")).toBe("false");
+    expect(calls[0]?.body.get("line_items[0][price_data][product_data][tax_code]")).toBe("txcd_10103001");
+    expect(usesManagedPayments(EXAMPLE_PRODUCT)).toBe(true);
   });
 
   it("refuses unknown products without calling Stripe", async () => {

@@ -5,15 +5,26 @@
  * in `stripe_event` (keyed on the event id) in the same atomic D1 batch as its effects, and every effect is an
  * idempotent upsert. A redelivered event is skipped; a failed batch records nothing, so Stripe's retry runs it again.
  * Put external side effects (emails, API calls) on a Queue keyed on the event id instead of in the batch.
+ *
+ * Status moves only forward: pending → paid | failed | expired, and paid → refunded | charged_back. A purchase that
+ * is paid never goes back to pending, failed or expired, and a refunded or charged-back purchase never changes again.
  */
-import { and, desc, eq, ne, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type Stripe from "stripe";
 
 import type { Database } from "../db/client.server";
-import { purchase, stripeEvent, user, type PurchaseStatus } from "../db/schema";
+import {
+  paymentRevocation,
+  purchase,
+  REVOKED_STATUSES,
+  stripeEvent,
+  user,
+  type PurchaseStatus,
+  type RevokedStatus,
+} from "../db/schema";
 import { log } from "./log.server";
-import type { Product } from "./products";
+import { usesManagedPayments, type Product } from "./products";
 import type { CheckoutEventType } from "./stripe-events";
 
 export async function createCheckoutSession(options: {
@@ -24,8 +35,15 @@ export async function createCheckoutSession(options: {
   customer: { id: string; email: string };
 }): Promise<string> {
   const { stripe, db, appUrl, product, customer } = options;
+  const managedPayments = usesManagedPayments(product);
+  // appUrl marks the session as this app's (and this environment's): see effectsFor.
+  const metadata = { userId: customer.id, productId: product.id, appUrl };
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
+    // Set on every session so the account's dashboard default never decides. With it on, Checkout refuses
+    // automatic_tax, tax_id_collection, payment_method_types, shipping and statement-descriptor options
+    // (https://docs.stripe.com/payments/managed-payments/update-checkout): don't add those here.
+    managed_payments: { enabled: managedPayments },
     line_items: [
       {
         quantity: 1,
@@ -40,8 +58,10 @@ export async function createCheckoutSession(options: {
     ],
     client_reference_id: customer.id,
     customer_email: customer.email,
-    // appUrl marks the session as this app's (and this environment's): see effectsFor.
-    metadata: { userId: customer.id, productId: product.id, appUrl },
+    metadata,
+    // The same metadata on the PaymentIntent, so the payment (and its refunds) can be traced to this app in the
+    // dashboard. The webhook doesn't depend on it: refunds find their purchase through the PaymentIntent id.
+    payment_intent_data: { metadata },
     success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${appUrl}/dashboard?checkout=cancelled`,
   });
@@ -59,11 +79,20 @@ export async function createCheckoutSession(options: {
     })
     .onConflictDoNothing();
 
-  log.info("stripe.checkout.created", { checkoutSessionId: session.id, productId: product.id });
+  log.info("stripe.checkout.created", { checkoutSessionId: session.id, productId: product.id, managedPayments });
   return session.url;
 }
 
-/** Upserts a purchase from a Checkout Session without ever downgrading a paid purchase. */
+function idOf(value: string | { id: string } | null | undefined): string | null {
+  return typeof value === "string" ? value : (value?.id ?? null);
+}
+
+const notRevoked = notInArray(purchase.status, [...REVOKED_STATUSES]);
+
+/**
+ * Upserts a purchase from a Checkout Session without ever downgrading a paid purchase. `onlyIf` limits which
+ * existing rows it may update; a refunded or charged-back row is never updated.
+ */
 function upsertPurchase(
   db: Database,
   session: Stripe.Checkout.Session,
@@ -71,6 +100,7 @@ function upsertPurchase(
   onlyIf: SQL | undefined,
 ) {
   const reference = session.client_reference_id ?? session.metadata?.userId ?? null;
+  const paymentIntentId = idOf(session.payment_intent);
   return db
     .insert(purchase)
     .values({
@@ -81,12 +111,42 @@ function upsertPurchase(
       amountTotal: session.amount_total,
       currency: session.currency,
       status,
+      paymentIntentId,
     })
     .onConflictDoUpdate({
       target: purchase.id,
-      set: { status, amountTotal: session.amount_total, currency: session.currency, updatedAt: new Date() },
-      setWhere: onlyIf,
+      set: {
+        status,
+        amountTotal: session.amount_total,
+        currency: session.currency,
+        ...(paymentIntentId ? { paymentIntentId } : {}),
+        updatedAt: new Date(),
+      },
+      setWhere: onlyIf ? and(onlyIf, notRevoked) : notRevoked,
     });
+}
+
+/**
+ * Applies a recorded revocation (if there is one) to the purchase paid through this PaymentIntent. Runs after
+ * every refund or dispute effect and after every Checkout effect, so the order the events arrive in doesn't matter.
+ */
+function applyRevocation(db: Database, paymentIntentId: string) {
+  const revocation = db
+    .select({ status: paymentRevocation.status })
+    .from(paymentRevocation)
+    .where(eq(paymentRevocation.paymentIntentId, paymentIntentId));
+  return db
+    .update(purchase)
+    .set({ status: sql`(${revocation})`, updatedAt: new Date() })
+    .where(and(eq(purchase.paymentIntentId, paymentIntentId), notRevoked, exists(revocation)));
+}
+
+function checkoutEffects(db: Database, type: CheckoutEventType, session: Stripe.Checkout.Session) {
+  const effects: BatchItem<"sqlite">[] = [checkoutEffect(db, type, session)];
+  const paymentIntentId = idOf(session.payment_intent);
+  // A refund or lost dispute that arrived before this event is waiting in payment_revocation.
+  if (paymentIntentId) effects.push(applyRevocation(db, paymentIntentId));
+  return effects;
 }
 
 function checkoutEffect(db: Database, type: CheckoutEventType, session: Stripe.Checkout.Session) {
@@ -108,6 +168,40 @@ function checkoutEffect(db: Database, type: CheckoutEventType, session: Stripe.C
   }
 }
 
+/**
+ * Records that the payment behind `paymentIntentId` was fully refunded or charged back, and revokes its purchase.
+ * The revocation is keyed on the PaymentIntent and recorded first, so a refund that arrives before the Checkout
+ * event still wins once that event lands.
+ */
+function revocationEffects(
+  db: Database,
+  event: Stripe.Event,
+  appUrl: string,
+  source: { paymentIntent: string | Stripe.PaymentIntent | null; metadata?: Stripe.Metadata | null },
+  status: RevokedStatus,
+): BatchItem<"sqlite">[] {
+  const paymentIntentId = idOf(source.paymentIntent);
+  if (!paymentIntentId) {
+    // Not a PaymentIntent payment, so not from Checkout: nothing of this app's to revoke.
+    log.info("stripe.webhook.no_payment_intent", { eventId: event.id, eventType: event.type });
+    return [];
+  }
+  // Checkout copies payment_intent_data.metadata onto the PaymentIntent; when the event carries it, use it to skip
+  // other apps' payments early. Without it, the PaymentIntent id alone decides: no purchase of this app has it.
+  const otherApp = source.metadata?.appUrl;
+  if (otherApp !== undefined && otherApp !== appUrl) {
+    log.info("stripe.webhook.other_app", { eventId: event.id, paymentIntentId });
+    return [];
+  }
+  return [
+    db
+      .insert(paymentRevocation)
+      .values({ paymentIntentId, status, stripeEventId: event.id })
+      .onConflictDoNothing({ target: paymentRevocation.paymentIntentId }),
+    applyRevocation(db, paymentIntentId),
+  ];
+}
+
 function effectsFor(db: Database, event: Stripe.Event, appUrl: string): BatchItem<"sqlite">[] {
   switch (event.type) {
     case "checkout.session.completed":
@@ -121,7 +215,30 @@ function effectsFor(db: Database, event: Stripe.Event, appUrl: string): BatchIte
         log.info("stripe.webhook.other_app", { eventId: event.id, checkoutSessionId: session.id });
         return [];
       }
-      return [checkoutEffect(db, event.type, session)];
+      return checkoutEffects(db, event.type, session);
+    }
+    case "charge.refunded": {
+      const charge = event.data.object;
+      // Sent for partial refunds too; `refunded` turns true only once the whole charge is refunded. A partial
+      // refund (a goodwill credit, say) keeps access. Sent when the refund is created: if it later fails (rare,
+      // e.g. a closed card), the purchase stays refunded, and restoring access is a manual fix.
+      if (!charge.refunded) {
+        log.info("stripe.webhook.partial_refund", { eventId: event.id, chargeId: charge.id });
+        return [];
+      }
+      return revocationEffects(
+        db,
+        event,
+        appUrl,
+        { paymentIntent: charge.payment_intent, metadata: charge.metadata },
+        "refunded",
+      );
+    }
+    case "charge.dispute.closed": {
+      const dispute = event.data.object;
+      // "lost": the buyer won and the money went back to them. "won" and "warning_closed" keep access.
+      if (dispute.status !== "lost") return [];
+      return revocationEffects(db, event, appUrl, { paymentIntent: dispute.payment_intent }, "charged_back");
     }
     default:
       return [];
@@ -151,9 +268,20 @@ export async function processStripeEvent(db: Database, event: Stripe.Event, appU
     .onConflictDoNothing();
 
   // D1 runs a batch as one transaction: the event record and its effects commit together or not at all.
-  await db.batch([record, ...effectsFor(db, event, appUrl)]);
-  log.info("stripe.webhook.processed", { eventId: event.id, eventType: event.type });
+  const effects = effectsFor(db, event, appUrl);
+  await db.batch([record, ...effects]);
+  log.info("stripe.webhook.processed", { eventId: event.id, eventType: event.type, effects: effects.length });
   return { duplicate: false };
+}
+
+/** Whether the user has a paid (not refunded or charged-back) purchase of the product: gate what it unlocks on this. */
+export async function hasPaidPurchase(db: Database, userId: string, productId: string): Promise<boolean> {
+  const row = await db
+    .select({ id: purchase.id })
+    .from(purchase)
+    .where(and(eq(purchase.userId, userId), eq(purchase.productId, productId), eq(purchase.status, "paid")))
+    .get();
+  return row !== undefined;
 }
 
 export async function listPurchases(db: Database, userId: string) {

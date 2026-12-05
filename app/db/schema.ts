@@ -41,8 +41,16 @@ export const note = sqliteTable(
   (table) => [index("note_user_id_created_at_idx").on(table.userId, table.createdAt)],
 );
 
-export const PURCHASE_STATUSES = ["pending", "paid", "failed", "expired"] as const;
+/**
+ * Only "paid" grants what the purchase unlocks (check it with `hasPaidPurchase`). "refunded" (fully refunded) and
+ * "charged_back" (a dispute the buyer won) are final: they revoke a paid purchase and nothing moves a purchase out
+ * of them.
+ */
+export const PURCHASE_STATUSES = ["pending", "paid", "failed", "expired", "refunded", "charged_back"] as const;
 export type PurchaseStatus = (typeof PURCHASE_STATUSES)[number];
+
+export const REVOKED_STATUSES = ["refunded", "charged_back"] as const satisfies readonly PurchaseStatus[];
+export type RevokedStatus = (typeof REVOKED_STATUSES)[number];
 
 /** One row per Stripe Checkout Session. Created as "pending" at checkout; the webhook moves it on. */
 export const purchase = sqliteTable(
@@ -57,10 +65,34 @@ export const purchase = sqliteTable(
     amountTotal: integer("amount_total"),
     currency: text("currency"),
     status: text("status", { enum: PURCHASE_STATUSES }).notNull().default("pending"),
+    /**
+     * Stripe PaymentIntent id (pi_...), from the Checkout Session once it's completed. Refund and dispute events
+     * name the PaymentIntent, not the session, so this is how they find the purchase.
+     */
+    paymentIntentId: text("payment_intent_id"),
     ...timestamps,
   },
-  (table) => [index("purchase_user_id_idx").on(table.userId)],
+  (table) => [
+    index("purchase_user_id_idx").on(table.userId),
+    index("purchase_payment_intent_id_idx").on(table.paymentIntentId),
+  ],
 );
+
+/**
+ * Payments that were fully refunded or lost a dispute, keyed on the PaymentIntent. A refund can arrive before the
+ * `checkout.session.completed` that links its PaymentIntent to a purchase; the revocation waits here and is
+ * applied when that event lands. Rows for other apps' payments are harmless: no purchase of this app matches them.
+ */
+export const paymentRevocation = sqliteTable("payment_revocation", {
+  /** Stripe PaymentIntent id (pi_...). */
+  paymentIntentId: text("payment_intent_id").primaryKey(),
+  status: text("status", { enum: REVOKED_STATUSES }).notNull(),
+  /** The Stripe event (evt_...) that recorded it. */
+  stripeEventId: text("stripe_event_id").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
 
 /** Every Stripe webhook event this app has processed, keyed on the event id: the idempotency record. */
 export const stripeEvent = sqliteTable("stripe_event", {

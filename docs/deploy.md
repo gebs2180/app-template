@@ -76,11 +76,13 @@ In the **Autoshed** Stripe account, switch to **test mode** (or the test sandbox
 **Developers > Webhooks > Add destination**:
 
 - Events from: **Your account**.
-- Events, exactly these four (the ones the webhook handles, `CHECKOUT_EVENTS` in `app/lib/stripe-events.ts`):
+- Events, exactly these six (the ones the webhook handles, `WEBHOOK_EVENTS` in `app/lib/stripe-events.ts`):
   - `checkout.session.completed`
   - `checkout.session.async_payment_succeeded`
   - `checkout.session.async_payment_failed`
   - `checkout.session.expired`
+  - `charge.refunded` (a full refund revokes the purchase)
+  - `charge.dispute.closed` (a lost dispute revokes the purchase)
 - Destination type: **Webhook endpoint**.
 - Endpoint URL: `https://template.autoshed.app/api/stripe/webhook`.
 
@@ -92,7 +94,20 @@ An app that doesn't take payments yet can skip this step: see "Without Stripe or
 
 Every endpoint on the account receives every Checkout event, local `stripe listen` sessions included. The app
 ignores sessions whose `metadata.appUrl` isn't its own `APP_URL`, so one test account can serve all apps and
-environments.
+environments. Refunds and disputes find their purchase through its PaymentIntent, so other apps' refunds change
+nothing here either.
+
+An endpoint created before the refund events were added needs them added: open the destination, **Edit
+destination**, and tick `charge.refunded` and `charge.dispute.closed`.
+
+### Managed Payments (Zach, test mode)
+
+Checkout sets `managed_payments[enabled]` on every session: on unless a product in `app/lib/products.ts` sets
+`managedPayments: false`. Turn Managed Payments on for the account in test mode (in the dashboard's settings;
+see https://docs.stripe.com/payments/managed-payments/set-up) before testing checkout: sessions that ask for it
+are expected to fail while it's off, though this hasn't been tried yet, so the first test checkout confirms it. Before the first live sale, confirm the account's
+eligibility and its refund settings (eligible refund requests are approved automatically by default; each one
+reaches the app as `charge.refunded` and revokes access).
 
 ## 5. Resend: sending domain and key (Zach)
 
