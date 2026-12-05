@@ -111,8 +111,9 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 
 ## Auth
 
-- Config: `app/lib/auth-config.server.ts`. Email verification is required before sign-in; passwords are 12 to 128
-  characters; sign-in, sign-up and email endpoints are rate limited (counters in D1).
+- Config: `app/lib/auth-config.server.ts`. Email verification is required before sign-in; passwords are 15 to 128
+  characters (`MIN_PASSWORD_LENGTH`, following NIST SP 800-63B rev. 4 for a password that is the only factor);
+  sign-in, sign-up and email endpoints are rate limited (counters in D1).
 - Auth forms call Better Auth from the browser (`app/lib/auth-client.ts`) so its origin checks and rate limits
   apply. Server-side `auth.api.*` calls skip both: don't use them for user-facing sign-in or sign-up.
 - After changing Better Auth options or plugins, regenerate its tables:

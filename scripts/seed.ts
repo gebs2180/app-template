@@ -24,6 +24,14 @@ const DEMO_NOTES = [
   "Delete this note to see the delete action, or add your own above.",
 ];
 
+/**
+ * A random demo password: 18 bytes as base64url is 24 characters, above the app's minimum of 15
+ * (MIN_PASSWORD_LENGTH in app/lib/auth-config.server.ts; test/node/scripts.test.ts checks the two agree).
+ */
+export function generateDemoPassword(): string {
+  return randomBytes(18).toString("base64url");
+}
+
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
 /** SQL that replaces the demo user (and everything they own) with a fresh one. */
@@ -52,7 +60,7 @@ async function main(root: string): Promise<void> {
   const wrangler = resolve(root, "node_modules/wrangler/bin/wrangler.js");
   if (!existsSync(wrangler)) throw new Error("Wrangler is not installed. Run npm install first.");
 
-  const password = randomBytes(12).toString("base64url");
+  const password = generateDemoPassword();
   const sql = buildSeedSql({ userId: randomUUID(), passwordHash: await hashPassword(password), now: Date.now() });
 
   const dir = mkdtempSync(join(tmpdir(), "seed-"));

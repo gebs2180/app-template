@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { nextSteps, renameApp, validateOptions } from "../../scripts/new-app.ts";
-import { buildSeedSql, DEMO_EMAIL } from "../../scripts/seed.ts";
+import { buildSeedSql, DEMO_EMAIL, generateDemoPassword } from "../../scripts/seed.ts";
 import { createDevVars } from "../../scripts/setup-local.ts";
 
 const repoRoot = resolve(import.meta.dirname, "../..");
@@ -113,5 +113,16 @@ describe("seed", () => {
     expect(sql).toContain("'salt:hash''quote'");
     expect(sql.indexOf("DELETE FROM note")).toBeLessThan(sql.indexOf("DELETE FROM user"));
     expect(sql.match(/INSERT INTO note/g)).toHaveLength(2);
+  });
+
+  it("makes a demo password the app accepts", () => {
+    // auth-config.server.ts imports app code that Node can't load directly, so read the constant from its source.
+    const source = readFileSync(join(repoRoot, "app/lib/auth-config.server.ts"), "utf8");
+    const min = Number(/export const MIN_PASSWORD_LENGTH = (\d+);/.exec(source)?.[1]);
+    const max = Number(/export const MAX_PASSWORD_LENGTH = (\d+);/.exec(source)?.[1]);
+    expect(min).toBe(15);
+    const password = generateDemoPassword();
+    expect(password.length).toBeGreaterThanOrEqual(min);
+    expect(password.length).toBeLessThanOrEqual(max);
   });
 });
