@@ -6,7 +6,9 @@
     "drizzle.config.ts",
     "react-router.config.ts",
     "scripts/**/*.ts",
-    "test/node/**/*.ts"
+    "test/node/**/*.ts",
+    // Plain data shared with test/node/stripe-events.test.ts (no Workers or DOM types).
+    "app/lib/stripe-events.ts"
   ],
   // Loaded only by the Better Auth CLI (it imports app code, which the cloudflare project typechecks).
   "exclude": ["scripts/auth-schema.config.ts"],

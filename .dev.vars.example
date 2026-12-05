@@ -8,7 +8,8 @@ BETTER_AUTH_SECRET=
 # Without it (and the webhook secret) checkout is switched off. Live keys are refused.
 STRIPE_SECRET_KEY=
 
-# Optional locally: the whsec_... secret that `stripe listen --forward-to localhost:5173/api/stripe/webhook` prints.
+# Optional locally: the whsec_... secret that this command prints (keep it running while you test checkout):
+#   stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:5173/api/stripe/webhook
 STRIPE_WEBHOOK_SECRET=
 
 # Optional locally: Resend API key (re_...). Without it, emails (with their links) are printed in the dev terminal.

@@ -31,11 +31,17 @@ Sign up, then open the confirmation link that the dev server prints in its termi
 
 Add these to `.dev.vars` yourself (never commit them):
 
-| Name                    | Value                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------ |
-| `STRIPE_SECRET_KEY`     | A Stripe **test** secret key (`sk_test_...`) or restricted test key (`rk_test_...`)        |
-| `STRIPE_WEBHOOK_SECRET` | The `whsec_...` that `stripe listen --forward-to localhost:5173/api/stripe/webhook` prints |
-| `RESEND_API_KEY`        | A Resend API key; leave empty to keep printing emails in the terminal                      |
+| Name                    | Value                                                                               |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| `STRIPE_SECRET_KEY`     | A Stripe **test** secret key (`sk_test_...`) or restricted test key (`rk_test_...`) |
+| `STRIPE_WEBHOOK_SECRET` | The `whsec_...` that the `stripe listen` command below prints                       |
+| `RESEND_API_KEY`        | A Resend API key; leave empty to keep printing emails in the terminal               |
+
+Forward webhooks with the Stripe CLI (it requires `--events`; these are the events the webhook handles):
+
+```sh
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:5173/api/stripe/webhook
+```
 
 Restart `npm run dev` after editing `.dev.vars`. Live Stripe keys are refused outside production.
 
