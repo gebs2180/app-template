@@ -15,7 +15,8 @@ import { passwordResetEmail, verificationEmail } from "./emails";
 import type { Mailer } from "./email.server";
 import { log, serializeError } from "./log.server";
 
-export const MIN_PASSWORD_LENGTH = 12;
+/** NIST SP 800-63B rev. 4: at least 15 characters for a password that is the only factor. */
+export const MIN_PASSWORD_LENGTH = 15;
 export const MAX_PASSWORD_LENGTH = 128;
 
 export interface AuthDeps {

@@ -111,8 +111,9 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 
 ## Auth
 
-- Config: `app/lib/auth-config.server.ts`. Email verification is required before sign-in; passwords are 12 to 128
-  characters; sign-in, sign-up and email endpoints are rate limited (counters in D1).
+- Config: `app/lib/auth-config.server.ts`. Email verification is required before sign-in; passwords are 15 to 128
+  characters (`MIN_PASSWORD_LENGTH`, following NIST SP 800-63B rev. 4 for a password that is the only factor);
+  sign-in, sign-up and email endpoints are rate limited (counters in D1).
 - Auth forms call Better Auth from the browser (`app/lib/auth-client.ts`) so its origin checks and rate limits
   apply. Server-side `auth.api.*` calls skip both: don't use them for user-facing sign-in or sign-up.
 - After changing Better Auth options or plugins, regenerate its tables:
@@ -216,5 +217,21 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
   Vercel, a Spring Boot service per app. (Zach, 2026-12-04)
 - No Pokémon names, logos or card art without Zach's legal OK. (Zach, 2026-12-04)
 - React Router v8, the successor to v7, as `create-cloudflare` installs it. (Zach, 2026-12-04)
-- Template details chosen while building it (guards in loaders and actions, D1-backed rate limits, the live-key double gate, webhook idempotency through `stripe_event`, system-driven dark mode, Atkinson
-  Hyperlegible Next): proposed by the build session, 2026-12-04, pending Zach's review.
+- Auth guards in every protected loader AND action (`requireUser`), enforced by `test/workers/auth-guards.test.ts`.
+  (Zach, 2026-12-04)
+- Auth forms call Better Auth from the browser, so its origin checks and rate limits apply. (Zach, 2026-12-04)
+- Rate limit counters live in D1, because Workers isolates share no memory. (Zach, 2026-12-04)
+- Minimum password length 15 (maximum 128), following NIST SP 800-63B rev. 4 for passwords used as the only
+  factor. (Zach, 2026-12-04)
+- Configuration validated on every request (`config.invalid`, 500), and the live-key double gate: live Stripe keys
+  are refused unless `STRIPE_ALLOW_LIVE_KEYS` is `"true"`. (Zach, 2026-12-04)
+- Stripe webhook idempotency through `stripe_event` (recorded in the same D1 batch as the effects), upserts that
+  never downgrade a paid purchase, and `metadata.appUrl` to ignore other apps' and environments' sessions.
+  (Zach, 2026-12-04)
+- shadcn/ui `radix-vega` style, Atkinson Hyperlegible Next, and dark mode that follows the system setting.
+  (Zach, 2026-12-04)
+- Tests in workerd through `@cloudflare/vitest-plugin`; exact version pins, with install scripts allowed only
+  through `allowScripts`; Dependabot with a 3-day cooldown. (Zach, 2026-12-04)
+- `secrets.required` lists every secret in all three Wrangler environments. (Zach, 2026-12-04)
+- Held majors: TypeScript 7 until typescript-eslint supports it, ESLint 10 until eslint-plugin-jsx-a11y does, and
+  `@types/node` follows the Node runtime major (24). (Zach, 2026-12-04)
