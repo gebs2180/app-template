@@ -46,10 +46,25 @@ function checks(baseUrl: URL): { name: string; path: string; check: Check }[] {
       name: "GET /healthz answers ok",
       path: "/healthz",
       check: async (response) => {
-        if (response.status !== 200) return { problems: [`status ${response.status}, expected 200`] };
-        const body = (await response.json()) as { status?: string; environment?: string; version?: string };
+        if (response.status !== 200) {
+          // A 503 names the failing check, e.g. {"migrations":["0002_x.sql"]}: run db:migrate:<env>.
+          const checks = await response
+            .json()
+            .then((body) => JSON.stringify((body as { checks?: unknown }).checks))
+            .catch(() => undefined);
+          return { problems: [`status ${response.status}, expected 200${checks ? ` (checks: ${checks})` : ""}`] };
+        }
+        const body = (await response.json()) as {
+          status?: string;
+          environment?: string;
+          version?: string;
+          commit?: string;
+        };
         if (body.status !== "ok") return { problems: [`status field is ${JSON.stringify(body.status)}`] };
-        return { problems: [], note: `environment ${body.environment ?? "?"}, version ${body.version ?? "?"}` };
+        return {
+          problems: [],
+          note: `environment ${body.environment ?? "?"}, version ${body.version ?? "?"}, commit ${body.commit ?? "?"}`,
+        };
       },
     },
     {

@@ -68,7 +68,7 @@ app/
   app.css                  Design tokens (must match DESIGN.md)
 workers/app.ts             Worker entry; workers/handler.ts does config checks, context, headers, logging
 migrations/                SQL migrations (generated; review before applying)
-scripts/                   setup-local, seed, smoke, new-app (Node, run with type stripping)
+scripts/                   setup-local, seed, smoke, check-deploy, new-app (Node, run with type stripping)
 test/workers/              Tests that run in workerd with a real local D1
 test/node/                 Tests for scripts and repository checks (design tokens)
 ```
@@ -167,7 +167,8 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - CSP: `app/lib/security-headers.server.ts`. Documents get a per-request nonce; scripts never get `'unsafe-inline'`
   or `'unsafe-eval'`. A new third-party origin goes into the one matching directive there. Static files get their
   headers from `public/_headers`.
-- `/healthz` checks D1. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
+- `/healthz` checks D1 and that every file in `migrations/` is applied (503 naming the missing ones), and reports
+  the git commit the Worker was built from. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
   never log secrets, tokens, cookies or URLs with query strings.
 - Errors go through `reportError` (`app/lib/observability.server.ts`), which logs 4xx route responses as
   `http.not_found` (info) or `http.client_error` (warn) and everything else as `error.unhandled`; it explains
@@ -204,6 +205,8 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - `npm run typegen` after changing `wrangler.jsonc` or adding a route, or types go stale.
 - The top-level Wrangler environment refuses to serve on a non-localhost hostname. Never deploy it: always deploy
   with `npm run deploy:preview` or `npm run deploy:production`.
+- The deploy scripts refuse anything but a clean `main` that matches `origin/main` (`scripts/check-deploy.ts`): a
+  deploy from a stale checkout once left a merged fix off the preview. Check `/healthz`'s `commit` after a deploy.
 - `wrangler d1 migrations apply` for preview or production changes a server: Zach runs it.
 - Stripe's package prints sourcemap warnings under Vite; `vitest.config.ts` filters them.
 

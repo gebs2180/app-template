@@ -17,7 +17,7 @@ const SECURE_HEADERS = {
 const healthy: Handler = (path, res) => {
   if (path === "/healthz") {
     res.writeHead(200, { "Content-Type": "application/json", ...SECURE_HEADERS });
-    res.end(JSON.stringify({ status: "ok", environment: "local", version: "v1" }));
+    res.end(JSON.stringify({ status: "ok", environment: "local", version: "v1", commit: "abc1234" }));
   } else if (path === "/") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...SECURE_HEADERS });
     res.end("<!doctype html><title>Home</title>");
@@ -50,18 +50,21 @@ describe("smoke script", () => {
   it("passes against a healthy app", async () => {
     const results = await runSmoke(await serve(healthy), { attempts: 1 });
     expect(results.map((result) => result.ok)).toEqual([true, true, true, true]);
-    expect(results[0]?.detail).toBe("environment local, version v1");
+    expect(results[0]?.detail).toBe("environment local, version v1, commit abc1234");
   });
 
-  it("fails when /healthz reports a problem", async () => {
+  it("fails when /healthz reports a problem, and names the failing check", async () => {
     const url = await serve((path, res) => {
       if (path === "/healthz") {
         res.writeHead(503, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ status: "error" }));
+        res.end(JSON.stringify({ status: "error", checks: { database: "ok", migrations: ["0002_x.sql"] } }));
       } else healthy(path, res);
     });
     const results = await runSmoke(url, { attempts: 2, delayMs: 0 });
-    expect(results[0]).toMatchObject({ ok: false, detail: "status 503, expected 200" });
+    expect(results[0]).toMatchObject({
+      ok: false,
+      detail: 'status 503, expected 200 (checks: {"database":"ok","migrations":["0002_x.sql"]})',
+    });
   });
 
   it("fails when the home page lacks security headers", async () => {

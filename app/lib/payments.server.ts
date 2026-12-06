@@ -9,7 +9,7 @@
  * Status moves only forward: pending → paid | failed | expired, and paid → refunded | charged_back. A purchase that
  * is paid never goes back to pending, failed or expired, and a refunded or charged-back purchase never changes again.
  */
-import { and, desc, eq, exists, ne, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type Stripe from "stripe";
 
@@ -23,7 +23,7 @@ import {
   type PurchaseStatus,
   type RevokedStatus,
 } from "../db/schema";
-import { log } from "./log.server";
+import { log, serializeError } from "./log.server";
 import { usesManagedPayments, type Product } from "./products";
 import type { CheckoutEventType } from "./stripe-events";
 
@@ -144,8 +144,18 @@ function applyRevocation(db: Database, paymentIntentId: string) {
 function checkoutEffects(db: Database, type: CheckoutEventType, session: Stripe.Checkout.Session) {
   const effects: BatchItem<"sqlite">[] = [checkoutEffect(db, type, session)];
   const paymentIntentId = idOf(session.payment_intent);
-  // A refund or lost dispute that arrived before this event is waiting in payment_revocation.
-  if (paymentIntentId) effects.push(applyRevocation(db, paymentIntentId));
+  if (paymentIntentId) {
+    // The upsert leaves a row alone when its status must not change (already paid, say), so record the
+    // PaymentIntent separately: refunds find their purchase through it.
+    effects.push(
+      db
+        .update(purchase)
+        .set({ paymentIntentId })
+        .where(and(eq(purchase.id, session.id), isNull(purchase.paymentIntentId))),
+    );
+    // A refund or lost dispute that arrived before this event is waiting in payment_revocation.
+    effects.push(applyRevocation(db, paymentIntentId));
+  }
   return effects;
 }
 
@@ -179,30 +189,41 @@ function revocationEffects(
   appUrl: string,
   source: { paymentIntent: string | Stripe.PaymentIntent | null; metadata?: Stripe.Metadata | null },
   status: RevokedStatus,
-): BatchItem<"sqlite">[] {
+): Plan {
   const paymentIntentId = idOf(source.paymentIntent);
   if (!paymentIntentId) {
     // Not a PaymentIntent payment, so not from Checkout: nothing of this app's to revoke.
     log.info("stripe.webhook.no_payment_intent", { eventId: event.id, eventType: event.type });
-    return [];
+    return NOTHING;
   }
   // Checkout copies payment_intent_data.metadata onto the PaymentIntent; when the event carries it, use it to skip
   // other apps' payments early. Without it, the PaymentIntent id alone decides: no purchase of this app has it.
   const otherApp = source.metadata?.appUrl;
   if (otherApp !== undefined && otherApp !== appUrl) {
     log.info("stripe.webhook.other_app", { eventId: event.id, paymentIntentId });
-    return [];
+    return NOTHING;
   }
-  return [
-    db
-      .insert(paymentRevocation)
-      .values({ paymentIntentId, status, stripeEventId: event.id })
-      .onConflictDoNothing({ target: paymentRevocation.paymentIntentId }),
-    applyRevocation(db, paymentIntentId),
-  ];
+  return {
+    effects: [
+      db
+        .insert(paymentRevocation)
+        .values({ paymentIntentId, status, stripeEventId: event.id })
+        .onConflictDoNothing({ target: paymentRevocation.paymentIntentId }),
+      applyRevocation(db, paymentIntentId),
+    ],
+    revokes: paymentIntentId,
+  };
 }
 
-function effectsFor(db: Database, event: Stripe.Event, appUrl: string): BatchItem<"sqlite">[] {
+/** What an event changes, and the PaymentIntent it revokes (if it does), for the unmatched-revocation check. */
+interface Plan {
+  effects: BatchItem<"sqlite">[];
+  revokes?: string;
+}
+
+const NOTHING: Plan = { effects: [] };
+
+function effectsFor(db: Database, event: Stripe.Event, appUrl: string): Plan {
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded":
@@ -213,9 +234,9 @@ function effectsFor(db: Database, event: Stripe.Event, appUrl: string): BatchIte
       // environments (`stripe listen` forwards all of them too). Only sessions this app created count.
       if (session.metadata?.appUrl !== appUrl) {
         log.info("stripe.webhook.other_app", { eventId: event.id, checkoutSessionId: session.id });
-        return [];
+        return NOTHING;
       }
-      return checkoutEffects(db, event.type, session);
+      return { effects: checkoutEffects(db, event.type, session) };
     }
     case "charge.refunded": {
       const charge = event.data.object;
@@ -224,7 +245,7 @@ function effectsFor(db: Database, event: Stripe.Event, appUrl: string): BatchIte
       // e.g. a closed card), the purchase stays refunded, and restoring access is a manual fix.
       if (!charge.refunded) {
         log.info("stripe.webhook.partial_refund", { eventId: event.id, chargeId: charge.id });
-        return [];
+        return NOTHING;
       }
       return revocationEffects(
         db,
@@ -237,11 +258,11 @@ function effectsFor(db: Database, event: Stripe.Event, appUrl: string): BatchIte
     case "charge.dispute.closed": {
       const dispute = event.data.object;
       // "lost": the buyer won and the money went back to them. "won" and "warning_closed" keep access.
-      if (dispute.status !== "lost") return [];
+      if (dispute.status !== "lost") return NOTHING;
       return revocationEffects(db, event, appUrl, { paymentIntent: dispute.payment_intent }, "charged_back");
     }
     default:
-      return [];
+      return NOTHING;
   }
 }
 
@@ -268,10 +289,37 @@ export async function processStripeEvent(db: Database, event: Stripe.Event, appU
     .onConflictDoNothing();
 
   // D1 runs a batch as one transaction: the event record and its effects commit together or not at all.
-  const effects = effectsFor(db, event, appUrl);
+  const { effects, revokes } = effectsFor(db, event, appUrl);
   await db.batch([record, ...effects]);
   log.info("stripe.webhook.processed", { eventId: event.id, eventType: event.type, effects: effects.length });
+  if (revokes) {
+    // The batch has committed: a failed check must not turn into a 500 (the retry would only be skipped).
+    await warnIfUnmatched(db, event, revokes).catch((error: unknown) => {
+      log.warn("stripe.webhook.revocation_check_failed", { eventId: event.id, error: serializeError(error) });
+    });
+  }
   return { duplicate: false };
+}
+
+/**
+ * A full refund or lost dispute that no purchase has the PaymentIntent of. The revocation is recorded and applies
+ * if the Checkout event comes later, so this is usually a refund that arrived first. Otherwise it is another app's
+ * payment whose event carried no appUrl (disputes never do), or a purchase recorded without its PaymentIntent (by
+ * code from before payment_intent_id existed): check the PaymentIntent in the dashboard.
+ *
+ * The webhook still answers 200. Every app and environment on the account receives every refund, so failing here
+ * would make Stripe retry other apps' refunds for days (and eventually disable the endpoint), and a retry can't
+ * find a purchase that isn't there.
+ */
+async function warnIfUnmatched(db: Database, event: Stripe.Event, paymentIntentId: string) {
+  const match = await db
+    .select({ id: purchase.id })
+    .from(purchase)
+    .where(eq(purchase.paymentIntentId, paymentIntentId))
+    .get();
+  if (!match) {
+    log.warn("stripe.webhook.revocation_unmatched", { eventId: event.id, eventType: event.type, paymentIntentId });
+  }
 }
 
 /** Whether the user has a paid (not refunded or charged-back) purchase of the product: gate what it unlocks on this. */
