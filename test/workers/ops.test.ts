@@ -1,7 +1,9 @@
+import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { getAuth } from "~/lib/auth.server";
 import { log, loggablePath, serializeError, withLogContext } from "~/lib/log.server";
+import { EXPECTED_MIGRATIONS } from "~/lib/migrations.server";
 import { loader as healthz } from "~/routes/healthz";
 
 import { createAppContext, get, routeArgs, testEnv } from "./helpers";
@@ -17,6 +19,26 @@ describe("/healthz", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(await response.json()).toMatchObject({ status: "ok", environment: "local", checks: { database: "ok" } });
+  });
+
+  it("answers 503 and names the migration when one in this build isn't applied", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(EXPECTED_MIGRATIONS).toContain("0001_purchase_refunds.sql");
+    const latest = EXPECTED_MIGRATIONS.at(-1) ?? "";
+    const { context } = createAppContext();
+    const row = await env.DB.prepare("select * from d1_migrations where name = ?").bind(latest).first();
+    expect(row).not.toBeNull();
+    await env.DB.prepare("delete from d1_migrations where name = ?").bind(latest).run();
+    try {
+      const response = await healthz(routeArgs(get("/healthz"), context));
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ status: "error", checks: { migrations: [latest] } });
+    } finally {
+      await env.DB.prepare("insert into d1_migrations (id, name, applied_at) values (?, ?, ?)")
+        .bind(row?.id, row?.name, row?.applied_at)
+        .run();
+    }
+    expect((await healthz(routeArgs(get("/healthz"), context))).status).toBe(200);
   });
 
   it("answers 503 when D1 doesn't", async () => {

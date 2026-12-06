@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { paymentRevocation, purchase, stripeEvent } from "~/db/schema";
 import { hasPaidPurchase } from "~/lib/payments.server";
@@ -419,6 +419,79 @@ describe("Stripe webhook: refunds and disputes", () => {
     expect((await purchaseRow("cs_test_lost"))?.status).toBe("charged_back");
     expect((await purchaseRow("cs_test_won"))?.status).toBe("paid");
     expect(await revocationRow("pi_won")).toBeUndefined();
+  });
+
+  it("revokes a Managed Payments purchase (session shaped like a real preview event)", async () => {
+    // The fields of a real checkout.session.completed under Managed Payments (API 2026-11-18.endive), with made-up
+    // ids and no personal data: payment_intent is a plain id, and Stripe adds an invoice and Stripe-side tax.
+    const session = {
+      id: "cs_test_managed_real",
+      object: "checkout.session",
+      mode: "payment",
+      status: "complete",
+      payment_status: "paid",
+      payment_intent: "pi_3TestManagedReal01",
+      invoice: "in_1TestManagedReal01",
+      invoice_creation: { enabled: true, invoice_data: { issuer: { type: "stripe" } } },
+      managed_payments: { enabled: true },
+      automatic_tax: { enabled: true, liability: { type: "stripe" }, provider: "stripe", status: "complete" },
+      customer: "cus_TestManagedReal",
+      client_reference_id: userId,
+      metadata: { appUrl: APP_URL, productId: "example-product", userId },
+      amount_total: 500,
+      currency: "usd",
+      payment_method_types: ["card", "cashapp"],
+      adaptive_pricing: { enabled: true },
+      ui_mode: "hosted_page",
+      success_url: `${APP_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+    };
+    await deliverSigned(eventJson("checkout.session.completed", session, "evt_test_managed_real"));
+    expect(await purchaseRow("cs_test_managed_real")).toMatchObject({
+      status: "paid",
+      paymentIntentId: "pi_3TestManagedReal01",
+    });
+
+    await deliverSigned(refundEvent("pi_3TestManagedReal01"));
+    expect((await purchaseRow("cs_test_managed_real"))?.status).toBe("refunded");
+  });
+
+  it("records the PaymentIntent of a purchase that is already paid", async () => {
+    // Paid without a PaymentIntent on record (as code from before payment_intent_id left it), then a later event
+    // for the same session carries one: the status stays, the PaymentIntent is filled in, and a refund matches.
+    await deliverSigned(checkoutEvent("checkout.session.completed", { id: "cs_test_backfill" }));
+    expect((await purchaseRow("cs_test_backfill"))?.paymentIntentId).toBeNull();
+    await deliverSigned(
+      checkoutEvent("checkout.session.completed", { id: "cs_test_backfill", payment_intent: "pi_backfill" }),
+    );
+    expect(await purchaseRow("cs_test_backfill")).toMatchObject({ status: "paid", paymentIntentId: "pi_backfill" });
+
+    await deliverSigned(refundEvent("pi_backfill"));
+    expect((await purchaseRow("cs_test_backfill"))?.status).toBe("refunded");
+  });
+
+  it("warns, and still answers 200, when a refund or lost dispute matches no purchase", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await deliverSigned(refundEvent("pi_nobody", { metadata: {} }, "evt_unmatched_refund"));
+    expect(response.status).toBe(200);
+    await deliverSigned(disputeClosedEvent("pi_nobody_dispute", "lost", "evt_unmatched_dispute"));
+    expect(warn.mock.calls.map(([entry]) => entry as Record<string, unknown>)).toEqual([
+      expect.objectContaining({
+        level: "warn",
+        event: "stripe.webhook.revocation_unmatched",
+        eventId: "evt_unmatched_refund",
+        paymentIntentId: "pi_nobody",
+      }),
+      expect.objectContaining({ event: "stripe.webhook.revocation_unmatched", eventId: "evt_unmatched_dispute" }),
+    ]);
+
+    // A refund that finds its purchase, and one for another app, don't warn.
+    warn.mockClear();
+    await deliverSigned(checkoutEvent("checkout.session.completed", { id: "cs_test_matched", payment_intent: "pi_m" }));
+    await deliverSigned(refundEvent("pi_m"));
+    await deliverSigned(refundEvent("pi_other", { metadata: { appUrl: "https://other-app.example.test" } }));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it("ignores refunds of charges without a PaymentIntent", async () => {

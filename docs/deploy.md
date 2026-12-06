@@ -196,9 +196,17 @@ node -e "process.stdout.write(['re', 'NotARealKey'].join('_'))" | npx.cmd wrangl
 npm.cmd run deploy:preview
 ```
 
-This builds with `CLOUDFLARE_ENV=preview`, then runs `wrangler deploy`. The first deploy also creates the Custom
+This first runs `scripts/check-deploy.ts`, which refuses to deploy unless the checkout is `main`, has no
+uncommitted changes and matches `origin/main` (it fetches first). If it refuses, do what it says (usually
+`git switch main; git pull`) and run the deploy again. (A deploy from a checkout that hadn't pulled once left the
+preview on old code after a merge, Zach, 2026-12-05.) For an emergency deploy of another commit, set
+`$env:DEPLOY_ANY_COMMIT = "1"` for that one command, or use a rollback (step 10).
+
+It then builds with `CLOUDFLARE_ENV=preview` and runs `wrangler deploy`. The first deploy also creates the Custom
 Domain `template.autoshed.app` (DNS record and certificate), which can take a minute or two. The output ends with
 the version id and `template.autoshed.app (custom domain)`.
+
+Every later deploy: pull `main`, run step 3 if `migrations/` changed, then this step and the smoke test.
 
 ## 8. Smoke test (anyone)
 
@@ -206,9 +214,14 @@ the version id and `template.autoshed.app (custom domain)`.
 npm.cmd run smoke -- https://template.autoshed.app
 ```
 
-Read-only. It checks `/healthz` (configuration valid, D1 answering, version id), the home page and its security
-headers, that `/dashboard` turns anonymous visitors away, and that `GET /api/stripe/webhook` is refused. If
-`/healthz` answers 500, read the logs (step 9): `config.invalid` names the missing or wrong setting.
+Read-only. It checks `/healthz` (configuration valid, D1 answering, every migration in the build applied), the
+home page and its security headers, that `/dashboard` turns anonymous visitors away, and that
+`GET /api/stripe/webhook` is refused. It prints the version id and the git commit the Worker was built from: check
+that the commit is `git rev-parse --short origin/main`.
+
+- `/healthz` answers 500: read the logs (step 9). `config.invalid` names the missing or wrong setting.
+- `/healthz` answers 503 with `checks.migrations` listing files: the database is missing those migrations. Run
+  step 3, then the smoke test again.
 
 Then, if Stripe and Resend have real keys, check it by hand in a browser:
 
