@@ -451,8 +451,44 @@ describe("Stripe webhook: refunds and disputes", () => {
       paymentIntentId: "pi_3TestManagedReal01",
     });
 
-    await deliverSigned(refundEvent("pi_3TestManagedReal01"));
+    // The real dashboard refund: the charge's metadata is empty (no appUrl), so only the PaymentIntent can match it.
+    const charge = {
+      id: "ch_3TestManagedReal01",
+      object: "charge",
+      created: 1_796_492_506,
+      amount: 500,
+      amount_captured: 500,
+      amount_refunded: 500,
+      refunded: true,
+      status: "succeeded",
+      currency: "usd",
+      payment_intent: "pi_3TestManagedReal01",
+      metadata: {},
+      customer: "cus_TestManagedReal",
+      application: null,
+      on_behalf_of: null,
+      transfer_data: null,
+      source_transfer: null,
+      destination: null,
+      transfer_group: null,
+      order: null,
+      payment_method_details: { type: "card" },
+    };
+    const refund = JSON.parse(eventJson("charge.refunded", charge, "evt_test_managed_refund")) as Record<
+      string,
+      unknown
+    > & { data: Record<string, unknown> };
+    refund.data.previous_attributes = { amount_refunded: 0, refunded: false };
+    refund.request = { id: "req_TestDashboardRefund", idempotency_key: null };
+
+    const response = await deliverSigned(JSON.stringify(refund));
+    expect(await response.json()).toEqual({ received: true, duplicate: false });
     expect((await purchaseRow("cs_test_managed_real"))?.status).toBe("refunded");
+    expect(await revocationRow("pi_3TestManagedReal01")).toMatchObject({
+      status: "refunded",
+      stripeEventId: "evt_test_managed_refund",
+    });
+    expect(await paidFor()).toBe(false);
   });
 
   it("records the PaymentIntent of a purchase that is already paid", async () => {
