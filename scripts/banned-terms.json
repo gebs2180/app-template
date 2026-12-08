@@ -1,0 +1,29 @@
+{
+  "$comment": "Read by scripts/check-banned-terms.ts (see its header). Terms match case-insensitively, with or without accents, and a space in a term also matches a dash, an underscore or nothing. Adding or removing a term is Zach's call.",
+  "terms": ["Pokémon", "Pokemon", "Pikachu", "Nintendo", "The Pokémon Company", "Game Freak"],
+  "content": [
+    "app/**",
+    "workers/**",
+    "public/**",
+    "scripts/**",
+    "test/**",
+    "migrations/**",
+    "docs/**",
+    "*.md",
+    "wrangler.jsonc",
+    "package.json"
+  ],
+  "filenames": ["**"],
+  "allow": [
+    {
+      "path": "CLAUDE.md",
+      "contains": "Pokémon names, logos or card art",
+      "reason": "States the trademark rule."
+    },
+    {
+      "path": "DESIGN.md",
+      "contains": "In particular, no Pokémon",
+      "reason": "States the trademark rule."
+    }
+  ]
+}

@@ -68,7 +68,7 @@ app/
   app.css                  Design tokens (must match DESIGN.md)
 workers/app.ts             Worker entry; workers/handler.ts does config checks, context, headers, logging
 migrations/                SQL migrations (generated; review before applying)
-scripts/                   setup-local, seed, smoke, check-deploy, new-app (Node, run with type stripping)
+scripts/                   setup-local, seed, smoke, check-deploy, new-app, check-banned-terms (Node, type stripping)
 test/workers/              Tests that run in workerd with a real local D1
 test/node/                 Tests for scripts and repository checks (design tokens)
 ```
@@ -188,7 +188,9 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - **Live keys**: never add a live Stripe key (`sk_live_`/`rk_live_`) or set `STRIPE_ALLOW_LIVE_KEYS` to `"true"`.
   Only Zach does that, in production, at launch. The app refuses live keys otherwise.
 - **Trademarks**: no Pokémon names, logos or card art (or any other company's) in code, copy, images or test data
-  without Zach's written legal OK.
+  without Zach's written legal OK. CI's lint job runs `node scripts/check-banned-terms.ts`, which fails on the
+  terms in `scripts/banned-terms.json` in file names, code, assets, tests and docs. Changing that list or its
+  allowlist is Zach's call.
 - **Accounts and servers**: make no changes to Zach's Cloudflare, Stripe, Resend or GitHub settings. Personal
   accounts only, nothing from an employer.
 - **Git**: never push to `main`. Branch, open a PR with `--body-file`, turn on auto-merge
@@ -229,7 +231,9 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 6. Production follows the same steps with `--env production` and the `:production` scripts, after setting its
    database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
    `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
-7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`.
+7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`. Then he runs
+   `node scripts/check-repo.mjs <repo>` in `C:\Users\chief\projects\autonomy` and fixes what it lists (auto-merge
+   allowed, head branches deleted on merge, the required checks, force pushes and deletion blocked). It only reads.
 8. An app that is dropped gets torn down: [docs/deploy.md](docs/deploy.md), "Tear down".
 
 ## Decisions
