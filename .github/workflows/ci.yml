@@ -45,6 +45,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # Other companies' trademarks stay out of code, assets and docs (CLAUDE.md, "Trademarks"). Needs no install.
+      - name: Banned trademark terms
+        run: node scripts/check-banned-terms.ts
       - run: npm ci
       - run: npm run lint
 
