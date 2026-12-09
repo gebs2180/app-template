@@ -15,6 +15,13 @@
       "when": 1796490440970,
       "tag": "0001_purchase_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796791588431,
+      "tag": "0002_add_waitlist",
+      "breakpoints": true
     }
   ]
 }

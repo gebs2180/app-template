@@ -18,7 +18,11 @@ export default [
   route("dashboard", "routes/dashboard.tsx"),
   route("checkout/success", "routes/checkout-success.tsx"),
 
+  // Owner only (requireAdmin), while the landing-page stack is on
+  route("admin", "routes/admin.tsx"),
+
   // Resource routes (no UI)
+  route("admin/waitlist.csv", "routes/admin.waitlist-csv.ts"),
   route("api/auth/*", "routes/api.auth.ts"),
   route("api/stripe/webhook", "routes/api.stripe-webhook.ts"),
   route("healthz", "routes/healthz.ts"),

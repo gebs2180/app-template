@@ -70,6 +70,26 @@ npm.cmd run db:migrate:preview
 This runs `wrangler d1 migrations apply DB --remote --env preview --config wrangler.jsonc` and asks before it
 applies anything. Check that it lists every file in `migrations/`, then confirm.
 
+## Landing page phase: the short path
+
+A new app starts with the landing-page stack on (`WAITLIST_ENABLED` in `wrangler.jsonc`): the home page carries a
+waitlist form with Turnstile, page views are counted, and `/admin` shows both to the owner. While the app is only a
+landing page, set `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` to `"false"` in `env.preview.vars` (and `env.production`).
+Stripe and Resend then aren't needed: skip steps 4 and 5 and use the stand-ins under "Without Stripe or Resend" in
+step 6. Do steps 1 to 3, then 3a, 6 (including its two landing-page secrets), 7, 7a and 8.
+
+Without the stack (an app that goes straight to its MVP), set `WAITLIST_ENABLED` to `"false"` in every environment
+and remove `ADMIN_EMAILS` and `TURNSTILE_SECRET_KEY` from `secrets.required` in every environment: the app then
+doesn't read them, and Wrangler refuses to deploy while a listed secret is unset. Skip steps 3a and 7a.
+
+## 3a. Turnstile widget (Zach)
+
+Needed while `WAITLIST_ENABLED` is `"true"`: the Worker refuses to start in `preview` or `production` without both
+Turnstile keys. In the Cloudflare dashboard (lab account > **Turnstile > Add widget**): hostname
+`template.autoshed.app`, mode **Managed**. The **site key** is public: it goes into `TURNSTILE_SITE_KEY` in
+`env.preview.vars` in `wrangler.jsonc`, through a small PR together with the database id. The **secret key** goes
+only into `wrangler secret put` in step 6.
+
 ## 4. Stripe: webhook endpoint (Zach, test mode)
 
 In the **Autoshed** Stripe account, switch to **test mode** (or the test sandbox). Then go to
@@ -164,7 +184,20 @@ The Resend sending key from step 5 (`re_...`):
 npx.cmd wrangler secret put RESEND_API_KEY --config wrangler.jsonc --env preview
 ```
 
-Check that all four are set (this prints names only, read-only):
+While `WAITLIST_ENABLED` is `"true"`, two more. The Turnstile secret key from step 3a:
+
+```powershell
+npx.cmd wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.jsonc --env preview
+```
+
+Who may open `/admin`: your address (comma-separated for more than one). It is a secret only to keep it out of this
+public repository:
+
+```powershell
+npx.cmd wrangler secret put ADMIN_EMAILS --config wrangler.jsonc --env preview
+```
+
+Check that all six are set (four with the landing-page stack off; this prints names only, read-only):
 
 ```powershell
 npx.cmd wrangler secret list --config wrangler.jsonc --env preview
@@ -172,7 +205,7 @@ npx.cmd wrangler secret list --config wrangler.jsonc --env preview
 
 ### Without Stripe or Resend
 
-The Worker refuses to start unless all four secrets are set and look right. For a throwaway copy, or an app that
+The Worker refuses to start unless the Stripe and Resend secrets are set and look right. For a throwaway copy, or an app that
 doesn't take payments or send email yet, these stand-ins pass the check without any real key. Checkout then fails,
 and so does sign-up if the Resend key is a stand-in. Skip the commands for the services you did set up.
 
@@ -208,6 +241,19 @@ the version id and `template.autoshed.app (custom domain)`.
 
 Every later deploy: pull `main`, run step 3 if `migrations/` changed, then this step and the smoke test.
 
+## 7a. Create your admin account (Zach)
+
+With the landing-page stack on. While public sign-up is off, this writes the account straight into the database
+(with sign-up on, you can also just sign up with the address in `ADMIN_EMAILS`). It asks for your address and a
+password of at least 15 characters, which isn't shown or saved in plain text. Running it again resets the password
+and signs that account out everywhere:
+
+```powershell
+npm.cmd run admin:create -- --env preview
+```
+
+Then sign in at `https://template.autoshed.app/sign-in?redirectTo=%2Fadmin`.
+
 ## 8. Smoke test (anyone)
 
 ```powershell
@@ -223,11 +269,23 @@ that the commit is `git rev-parse --short origin/main`.
 - `/healthz` answers 503 with `checks.migrations` listing files: the database is missing those migrations. Run
   step 3, then the smoke test again.
 
-Then, if Stripe and Resend have real keys, check it by hand in a browser:
+Then, with the landing-page stack on, check the landing page by hand in a browser:
+
+1. Open `https://template.autoshed.app/?utm_source=direct-note` in a private window, wait for the spam check and
+   join the waitlist with a test address and a test answer.
+2. Sign in at `/sign-in?redirectTo=%2Fadmin` (step 7a). The row is there under `direct-note`, with its answer and a
+   view counted. Download the CSV once.
+3. Delete the test row. With `PUBLIC_SIGNUP` off, check that `/sign-up` answers "Page not found".
+
+And if Stripe and Resend have real keys (with `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` on):
 
 1. Sign up with a real address and open the emailed link.
 2. Buy the example product with test card `4242 4242 4242 4242`, any future date and any CVC.
 3. The dashboard shows the purchase as paid. In Stripe, the destination shows the event as delivered with a 200.
+
+Before a landing page goes out: replace the template copy on the home page (`app/routes/home.tsx`, the question in
+`app/lib/waitlist.ts` and the traffic sources in `app/lib/traffic.ts`), and make sure `privacy@autoshed.app`
+receives mail, because the privacy note sends deletion requests there.
 
 ## 9. Live logs (anyone signed in)
 

@@ -27,6 +27,10 @@ npm run dev        # http://localhost:5173
 Sign up, then open the confirmation link that the dev server prints in its terminal (no email is sent until
 `RESEND_API_KEY` is set). Or run `npm run db:seed` for a ready-made demo account.
 
+The home page starts as a landing page with a waitlist (the landing-page stack, `WAITLIST_ENABLED` in
+`wrangler.jsonc`; see "Landing-page stack" in [CLAUDE.md](CLAUDE.md)). To open `/admin` locally, put your account's
+address in `ADMIN_EMAILS` in `.dev.vars`.
+
 ### Optional: Stripe test checkout and real email
 
 Add these to `.dev.vars` yourself (never commit them):
@@ -60,8 +64,9 @@ Restart `npm run dev` after editing `.dev.vars`. Live Stripe keys are refused ou
 ## Environments
 
 `wrangler.jsonc` defines local (top level), `preview` and `production`. Each deployed environment has its own D1
-database and secrets (`BETTER_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`), set
-with `npx wrangler secret put <NAME> --env <environment>`. The Worker validates its configuration on every request
+database and secrets (`BETTER_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, and
+`ADMIN_EMAILS` and `TURNSTILE_SECRET_KEY` while the landing-page stack is on), set with
+`npx wrangler secret put <NAME> --env <environment>`. The Worker validates its configuration on every request
 and refuses to serve with a missing secret, a placeholder value or a live Stripe key outside production.
 
 The preview's address is https://template.autoshed.app. [docs/deploy.md](docs/deploy.md) is the runbook for deploying

@@ -4,6 +4,8 @@ import { dirname, join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { PASSWORD_LENGTH, wranglerTarget } from "../../scripts/create-admin.ts";
+import { buildAdminSql } from "../../scripts/lib/admin-sql.ts";
 import { nextSteps, renameApp, resetDeployTargets, TEMPLATE_SLUG, validateOptions } from "../../scripts/new-app.ts";
 import { buildSeedSql, DEMO_EMAIL, generateDemoPassword } from "../../scripts/seed.ts";
 import { createDevVars } from "../../scripts/setup-local.ts";
@@ -184,5 +186,26 @@ describe("seed", () => {
     const password = generateDemoPassword();
     expect(password.length).toBeGreaterThanOrEqual(min);
     expect(password.length).toBeLessThanOrEqual(max);
+  });
+});
+
+describe("create-admin", () => {
+  it("uses the app's password limits", () => {
+    const source = readFileSync("app/lib/auth-config.server.ts", "utf8");
+    expect(source).toContain(`MIN_PASSWORD_LENGTH = ${PASSWORD_LENGTH.min};`);
+    expect(source).toContain(`MAX_PASSWORD_LENGTH = ${PASSWORD_LENGTH.max};`);
+  });
+
+  it("only targets a named environment or the local database", () => {
+    expect(wranglerTarget(["--local"])).toEqual(["--local"]);
+    expect(wranglerTarget(["--env", "preview"])).toEqual(["--remote", "--env", "preview"]);
+    expect(wranglerTarget([])).toBeNull();
+    expect(wranglerTarget(["--env", "staging"])).toBeNull();
+  });
+
+  it("quotes the address", () => {
+    expect(buildAdminSql({ email: "o'neil@example.test", passwordHash: "h", now: 1 })).toContain(
+      "'o''neil@example.test'",
+    );
   });
 });

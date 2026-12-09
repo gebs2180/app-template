@@ -11,8 +11,9 @@ import { RouterContextProvider } from "react-router";
 import { createDb } from "../app/db/client.server";
 import { appContext } from "../app/lib/app-context.server";
 import { ConfigError, isLocalHostname, loadConfig } from "../app/lib/config.server";
-import { log, loggablePath, withLogContext } from "../app/lib/log.server";
+import { log, loggablePath, serializeError, withLogContext } from "../app/lib/log.server";
 import { reportError } from "../app/lib/observability.server";
+import { countedView, recordPageView } from "../app/lib/page-views.server";
 import { applySecurityHeaders } from "../app/lib/security-headers.server";
 
 export type RouterRequestHandler = (request: Request, context: RouterContextProvider) => Promise<Response>;
@@ -53,9 +54,20 @@ async function handle(
 
   const responseHeaders = new Headers();
   const context = new RouterContextProvider();
-  context.set(appContext, { env, ctx, config, db: createDb(env.DB), requestId, responseHeaders });
+  const db = createDb(env.DB);
+  context.set(appContext, { env, ctx, config, db, requestId, responseHeaders });
 
   const response = await requestHandler(request, context);
+  // Page views are part of the landing-page stack (WAITLIST_ENABLED).
+  const source = config.features.waitlist ? countedView(request, response) : null;
+  if (source) {
+    // Counting never delays or breaks the page.
+    ctx.waitUntil(
+      recordPageView(db, source).catch((error: unknown) => {
+        log.error("page_view.failed", { error: serializeError(error) });
+      }),
+    );
+  }
   // Copy so headers are mutable whatever produced the response.
   const final = new Response(response.body, response);
   for (const cookie of responseHeaders.getSetCookie()) final.headers.append("Set-Cookie", cookie);

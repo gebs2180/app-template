@@ -8,11 +8,14 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
+  useLocation,
   useNavigate,
   useRouteLoaderData,
 } from "react-router";
 
 import { Button } from "~/components/ui/button";
+import { isAdmin } from "~/lib/admin.server";
+import { getApp } from "~/lib/app-context.server";
 import { getOptionalUser } from "~/lib/auth.server";
 import { getAuthClient } from "~/lib/auth-client";
 import { site } from "~/lib/site";
@@ -29,7 +32,12 @@ export const links: Route.LinksFunction = () => [{ rel: "icon", href: "/favicon.
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const session = await getOptionalUser(request, context);
-  return { user: session ? { name: session.user.name } : null };
+  const { config } = getApp(context);
+  return {
+    user: session ? { name: session.user.name, isAdmin: isAdmin(config, session.user) } : null,
+    publicSignup: config.features.publicSignup,
+    waitlist: config.features.waitlist,
+  };
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -54,7 +62,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {children}
           </main>
           <footer className="border-t border-border">
-            <p className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-muted-foreground sm:px-6">{site.name}</p>
+            <p className="mx-auto flex w-full max-w-5xl flex-wrap justify-between gap-3 px-4 py-6 text-sm text-muted-foreground sm:px-6">
+              <span>{site.name}</span>
+              {/* The privacy note sits next to the waitlist form on the home page. */}
+              <PrivacyLink />
+            </p>
           </footer>
         </div>
         <ScrollRestoration />
@@ -64,7 +76,32 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * A link target on the home page that keeps the home page's query string. Dropping `?utm_source=` would reload the
+ * page as an unknown visitor and credit a later signup to the wrong source. React Router's own `?index` (left in the
+ * URL after the waitlist form posts) is dropped.
+ */
+function useHomeTarget(hash = "") {
+  const { pathname, search } = useLocation();
+  const params = new URLSearchParams(pathname === "/" ? search : "");
+  params.delete("index");
+  const query = params.toString();
+  return { pathname: "/", search: query ? `?${query}` : "", hash };
+}
+
+function PrivacyLink() {
+  const data = useRouteLoaderData<typeof loader>("root");
+  const target = useHomeTarget("#privacy");
+  if (!data?.waitlist) return null;
+  return (
+    <Link to={target} className="underline underline-offset-4">
+      Privacy
+    </Link>
+  );
+}
+
 function SiteHeader() {
+  const home = useHomeTarget();
   // Undefined when the root loader didn't run (e.g. it threw), so the header degrades to signed-out links.
   const data = useRouteLoaderData<typeof loader>("root");
   const user = data?.user ?? null;
@@ -80,12 +117,19 @@ function SiteHeader() {
         aria-label="Main"
         className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6"
       >
-        <Link to="/" className="rounded-md text-lg font-semibold tracking-tight">
+        <Link to={home} className="rounded-md text-lg font-semibold tracking-tight">
           {site.name}
         </Link>
         <ul className="flex items-center gap-2">
           {user ? (
             <>
+              {user.isAdmin ? (
+                <li>
+                  <NavLink to="/admin" className={navLink}>
+                    Admin
+                  </NavLink>
+                </li>
+              ) : null}
               <li>
                 <NavLink to="/dashboard" className={navLink}>
                   Dashboard
@@ -95,7 +139,7 @@ function SiteHeader() {
                 <SignOutButton />
               </li>
             </>
-          ) : (
+          ) : data?.publicSignup !== false ? (
             <>
               <li>
                 <NavLink to="/sign-in" className={navLink}>
@@ -108,7 +152,7 @@ function SiteHeader() {
                 </Button>
               </li>
             </>
-          )}
+          ) : null}
         </ul>
       </nav>
     </header>

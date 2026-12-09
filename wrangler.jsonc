@@ -30,13 +30,28 @@
     "APP_URL": "http://localhost:5173",
     "EMAIL_FROM": "App Template <onboarding@resend.dev>",
     "STRIPE_ALLOW_LIVE_KEYS": "false",
+    // Feature switches, "true" or "false". WAITLIST_ENABLED is the landing-page stack: waitlist form, page-view
+    // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). A landing page
+    // only sets PUBLIC_SIGNUP and CHECKOUT_ENABLED to "false"; the MVP turns them on and WAITLIST_ENABLED off.
+    "WAITLIST_ENABLED": "true",
+    "PUBLIC_SIGNUP": "true",
+    "CHECKOUT_ENABLED": "true",
+    // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
+    "TURNSTILE_SITE_KEY": "",
   },
   // Names only. Values go in .dev.vars (local) or `wrangler secret put --env <env>` (deployed).
   // Wrangler loads ONLY the names listed here from .dev.vars, so every secret the app reads must be listed,
   // even the ones that may stay empty locally. Locally only BETTER_AUTH_SECRET needs a value: with empty Stripe
   // keys checkout is switched off, and with an empty RESEND_API_KEY emails are printed to the terminal.
   "secrets": {
-    "required": ["BETTER_AUTH_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "RESEND_API_KEY"],
+    "required": [
+      "BETTER_AUTH_SECRET",
+      "STRIPE_SECRET_KEY",
+      "STRIPE_WEBHOOK_SECRET",
+      "RESEND_API_KEY",
+      "ADMIN_EMAILS",
+      "TURNSTILE_SECRET_KEY",
+    ],
   },
   // Version id for /healthz, so a smoke test can confirm which deployment answered.
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -77,9 +92,24 @@
         "APP_URL": "https://template.autoshed.app",
         "EMAIL_FROM": "App Template <noreply@autoshed.app>",
         "STRIPE_ALLOW_LIVE_KEYS": "false",
+        // Feature switches, "true" or "false". WAITLIST_ENABLED is the landing-page stack: waitlist form, page-view
+        // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). A landing page
+        // only sets PUBLIC_SIGNUP and CHECKOUT_ENABLED to "false"; the MVP turns them on and WAITLIST_ENABLED off.
+        "WAITLIST_ENABLED": "true",
+        "PUBLIC_SIGNUP": "true",
+        "CHECKOUT_ENABLED": "true",
+        // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
+        "TURNSTILE_SITE_KEY": "",
       },
       "secrets": {
-        "required": ["BETTER_AUTH_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "RESEND_API_KEY"],
+        "required": [
+          "BETTER_AUTH_SECRET",
+          "STRIPE_SECRET_KEY",
+          "STRIPE_WEBHOOK_SECRET",
+          "RESEND_API_KEY",
+          "ADMIN_EMAILS",
+          "TURNSTILE_SECRET_KEY",
+        ],
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "d1_databases": [
@@ -108,9 +138,24 @@
         "EMAIL_FROM": "App Template <noreply@REPLACE_ME.example>",
         // Live Stripe keys stay refused unless this is "true". Only Zach flips it, at launch.
         "STRIPE_ALLOW_LIVE_KEYS": "false",
+        // Feature switches, "true" or "false". WAITLIST_ENABLED is the landing-page stack: waitlist form, page-view
+        // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). A landing page
+        // only sets PUBLIC_SIGNUP and CHECKOUT_ENABLED to "false"; the MVP turns them on and WAITLIST_ENABLED off.
+        "WAITLIST_ENABLED": "true",
+        "PUBLIC_SIGNUP": "true",
+        "CHECKOUT_ENABLED": "true",
+        // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
+        "TURNSTILE_SITE_KEY": "",
       },
       "secrets": {
-        "required": ["BETTER_AUTH_SECRET", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "RESEND_API_KEY"],
+        "required": [
+          "BETTER_AUTH_SECRET",
+          "STRIPE_SECRET_KEY",
+          "STRIPE_WEBHOOK_SECRET",
+          "RESEND_API_KEY",
+          "ADMIN_EMAILS",
+          "TURNSTILE_SECRET_KEY",
+        ],
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
       "d1_databases": [

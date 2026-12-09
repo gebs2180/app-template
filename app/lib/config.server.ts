@@ -24,6 +24,21 @@ export interface AppConfig {
   resendApiKey: string | undefined;
   /** Unset only in local development, where checkout is disabled until keys are added. */
   stripe: StripeConfig | undefined;
+  /**
+   * Switches, all on by default. `waitlist` is the landing-page stack: the waitlist form on the home page, page-view
+   * counts, Turnstile and the owner-only /admin. An app turns sign-up and checkout off while it is only a landing
+   * page, and turns the waitlist off once the MVP replaces it.
+   */
+  features: { waitlist: boolean; publicSignup: boolean; checkout: boolean };
+  /** Lowercase email addresses that may open /admin. Empty means nobody (and always empty with the waitlist off). */
+  adminEmails: readonly string[];
+  /** Unset with the waitlist off, or locally without keys: the waitlist then relies on its honeypot and rate limits. */
+  turnstile: TurnstileConfig | undefined;
+}
+
+export interface TurnstileConfig {
+  siteKey: string;
+  secretKey: string;
 }
 
 export class ConfigError extends Error {
@@ -52,6 +67,12 @@ const envSchema = z.object({
   RESEND_API_KEY: optionalString,
   STRIPE_SECRET_KEY: optionalString,
   STRIPE_WEBHOOK_SECRET: optionalString,
+  WAITLIST_ENABLED: z.enum(["true", "false"]).default("true"),
+  PUBLIC_SIGNUP: z.enum(["true", "false"]).default("true"),
+  CHECKOUT_ENABLED: z.enum(["true", "false"]).default("true"),
+  ADMIN_EMAILS: optionalString,
+  TURNSTILE_SITE_KEY: optionalString,
+  TURNSTILE_SECRET_KEY: optionalString,
 });
 
 export function isLiveStripeKey(key: string): boolean {
@@ -157,6 +178,13 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     }),
   );
 
+  const features = {
+    waitlist: vars.WAITLIST_ENABLED === "true",
+    publicSignup: vars.PUBLIC_SIGNUP === "true",
+    checkout: vars.CHECKOUT_ENABLED === "true",
+  };
+  const landing = features.waitlist ? parseLandingSettings(vars, deployed, problems) : undefined;
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -166,7 +194,41 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     emailFrom: vars.EMAIL_FROM,
     resendApiKey: vars.RESEND_API_KEY,
     stripe,
+    features,
+    adminEmails: landing?.adminEmails ?? [],
+    turnstile: landing?.turnstile,
   };
+}
+
+/**
+ * The landing-page stack's settings, read only while WAITLIST_ENABLED is "true": with it off, the app needs neither
+ * ADMIN_EMAILS nor the Turnstile keys. Deployed, both are required; locally both may stay empty.
+ */
+function parseLandingSettings(
+  vars: z.infer<typeof envSchema>,
+  deployed: boolean,
+  problems: string[],
+): { adminEmails: string[]; turnstile: TurnstileConfig | undefined } {
+  const adminEmails = (vars.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+  if (adminEmails.some((email) => !/^[^\s@]+@[^\s@]+$/.test(email))) {
+    problems.push("ADMIN_EMAILS must be a comma-separated list of email addresses");
+  } else if (deployed && adminEmails.length === 0) {
+    problems.push('ADMIN_EMAILS is required while WAITLIST_ENABLED is "true" (or set WAITLIST_ENABLED to "false")');
+  }
+
+  const { TURNSTILE_SITE_KEY: siteKey, TURNSTILE_SECRET_KEY: secretKey } = vars;
+  if (Boolean(siteKey) !== Boolean(secretKey)) {
+    problems.push("TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set together, or both left empty");
+  } else if (deployed && !siteKey) {
+    problems.push(
+      'TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY are required while WAITLIST_ENABLED is "true" (or set WAITLIST_ENABLED to "false")',
+    );
+  }
+
+  return { adminEmails, turnstile: siteKey && secretKey ? { siteKey, secretKey } : undefined };
 }
 
 const cache = new WeakMap<object, AppConfig>();

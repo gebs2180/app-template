@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { redirect } from "react-router";
+import { data, redirect } from "react-router";
 
 import { AuthLayout } from "~/components/auth-layout";
 import { FormAlert } from "~/components/form-alert";
@@ -8,6 +8,7 @@ import { Button } from "~/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "~/lib/auth-config.server";
+import { getApp } from "~/lib/app-context.server";
 import { authErrorMessage, getAuthClient } from "~/lib/auth-client";
 import { getOptionalUser } from "~/lib/auth.server";
 import { formText } from "~/lib/forms";
@@ -21,6 +22,9 @@ export function meta(_: Route.MetaArgs) {
 }
 
 export async function loader({ request, context }: Route.LoaderArgs) {
+  if (!getApp(context).config.features.publicSignup) {
+    throw data(null, { status: 404 });
+  }
   const redirectTo = safeRedirectPath(new URL(request.url).searchParams.get("redirectTo"));
   if (await getOptionalUser(request, context)) throw redirect(redirectTo);
   return { redirectTo, minPasswordLength: MIN_PASSWORD_LENGTH, maxPasswordLength: MAX_PASSWORD_LENGTH };

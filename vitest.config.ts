@@ -15,6 +15,16 @@ const TEST_SECRETS = {
   STRIPE_SECRET_KEY: ["sk", "test", "vitestOnlyNotARealKey0000"].join("_"),
   STRIPE_WEBHOOK_SECRET: ["whsec", "vitestOnlyNotARealSecret0000"].join("_"),
   RESEND_API_KEY: "",
+  ADMIN_EMAILS: "admin@example.test",
+  TURNSTILE_SECRET_KEY: "",
+};
+
+/** Every switch on, as in a new app; tests that need one off override it with `testEnv`. */
+const TEST_VARS = {
+  WAITLIST_ENABLED: "true",
+  PUBLIC_SIGNUP: "true",
+  CHECKOUT_ENABLED: "true",
+  TURNSTILE_SITE_KEY: "",
 };
 
 export default defineConfig({
@@ -33,6 +43,7 @@ export default defineConfig({
             miniflare: {
               bindings: {
                 ...TEST_SECRETS,
+                ...TEST_VARS,
                 TEST_MIGRATIONS: await readD1Migrations("./migrations"),
               },
             },

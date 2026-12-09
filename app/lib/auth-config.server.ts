@@ -50,6 +50,7 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
     emailAndPassword: {
       enabled: true,
+      disableSignUp: !config.features.publicSignup,
       requireEmailVerification: true,
       autoSignIn: false,
       minPasswordLength: MIN_PASSWORD_LENGTH,

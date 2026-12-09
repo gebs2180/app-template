@@ -15,15 +15,20 @@ export interface CspOptions {
   /** Vite dev server: allows its HMR websocket. */
   isDev: boolean;
   isHttps: boolean;
+  /** Turnstile is configured (the landing-page stack's spam check): allows its script and the frame it runs in. */
+  turnstile?: boolean;
 }
+
+/** Cloudflare Turnstile, the waitlist form's spam check: its script and the frame it runs in. */
+export const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 
 /** Hosts the browser may submit forms to (redirects after a form POST count). Stripe Checkout is one. */
 const FORM_ACTION_HOSTS = ["https://checkout.stripe.com"];
 
-export function documentCsp({ nonce, isDev, isHttps }: CspOptions): string {
+export function documentCsp({ nonce, isDev, isHttps, turnstile = false }: CspOptions): string {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", `'nonce-${nonce}'`],
+    "script-src": ["'self'", `'nonce-${nonce}'`, ...(turnstile ? [TURNSTILE_ORIGIN] : [])],
     // React renders `style` attributes and Vite injects <style> in dev; style injection can't run script.
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:"],
@@ -31,7 +36,7 @@ export function documentCsp({ nonce, isDev, isHttps }: CspOptions): string {
     "connect-src": isDev ? ["'self'", "ws:", "wss:"] : ["'self'"],
     "form-action": ["'self'", ...FORM_ACTION_HOSTS],
     "frame-ancestors": ["'none'"],
-    "frame-src": ["'none'"],
+    "frame-src": turnstile ? [TURNSTILE_ORIGIN] : ["'none'"],
     "base-uri": ["'none'"],
     "object-src": ["'none'"],
     "worker-src": ["'self'"],
