@@ -203,6 +203,9 @@ environment), all `"true"` by default and validated by `parseConfig`:
   Resend). Helpers in `test/workers/helpers.ts`: `createSignedInUser`, `createAppContext`, `routeArgs`, `post`.
 - Storage is isolated per test file, not per test: use unique emails and ids within a file.
 - Write fake Stripe-looking values from parts (`["sk", "test", "x"].join("_")`) so secret scanners stay quiet.
+- `test/node/csv.property.test.ts` checks the CSV export with fast-check against a standard CSV parser.
+- `npm run mutation` runs Stryker on the landing-page stack (`stryker.config.json`, about 20 minutes, not in CI).
+  Results and the survivors left on purpose: [docs/mutation-testing.md](docs/mutation-testing.md).
 
 ## Rules
 

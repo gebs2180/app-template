@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import { pageView, waitlist } from "~/db/schema";
+import { pageView, user, waitlist } from "~/db/schema";
 import { waitlistCsv } from "~/lib/admin.server";
 import { getAuth } from "~/lib/auth.server";
 import * as admin from "~/routes/admin";
@@ -52,7 +52,22 @@ describe("admin access", () => {
     const result = await admin.loader(routeArgs(get("/admin", cookie), context));
     expect(result.stats).toContainEqual({ source: "ads", views: 50, signups: 1 });
     expect(result.stats).toContainEqual({ source: "direct-note", views: 0, signups: 1 });
+    // A source with no rows shows zeros, not another source's counts.
+    expect(result.stats).toContainEqual({ source: "other", views: 0, signups: 0 });
     expect(result.rows.map((row) => row.email)).toContain("counted@example.test");
+  });
+
+  it("turns away a listed address that isn't confirmed", async () => {
+    const { cookie } = await owner;
+    const { context, app } = createAppContext();
+    await app.db.update(user).set({ emailVerified: false }).where(eq(user.email, ADMIN));
+    try {
+      expect(await thrownBy(() => admin.loader(routeArgs(get("/admin", cookie), context)))).toMatchObject({
+        init: { status: 404 },
+      });
+    } finally {
+      await app.db.update(user).set({ emailVerified: true }).where(eq(user.email, ADMIN));
+    }
   });
 
   it("deletes a row only for a form sent from this origin", async () => {
@@ -151,5 +166,17 @@ describe("the CSV file", () => {
 
   it("has one column per stored field", () => {
     expect(waitlistCsv([]).trim()).toBe('"joined_at_utc","email","name","answer","source"');
+  });
+
+  it("writes empty cells for fields left blank", () => {
+    const row = {
+      id: "i",
+      email: "blank@example.test",
+      name: null,
+      answer: null,
+      utmSource: "none",
+      createdAt: new Date(0),
+    };
+    expect(waitlistCsv([row]).split("\r\n")[1]).toBe('"1970-01-01T00:00:00.000Z","blank@example.test","","","none"');
   });
 });

@@ -10,6 +10,7 @@ import { pageView, waitlist } from "../db/schema";
 import { getApp } from "./app-context.server";
 import { requireUser, type SessionUser } from "./auth.server";
 import type { AppConfig } from "./config.server";
+import { toCsv } from "./csv";
 import { TRAFFIC_SOURCES } from "./traffic";
 
 export function isAdmin(config: AppConfig, user: Pick<SessionUser, "email" | "emailVerified">): boolean {
@@ -45,12 +46,6 @@ export function listWaitlist(db: Database, limit?: number) {
   return limit === undefined ? query : query.limit(limit);
 }
 
-/** One CSV cell. A leading quote stops spreadsheets from running a visitor's text as a formula. */
-export function csvCell(value: string): string {
-  const safe = /^\s*[=+\-@]|^[\t\r]/.test(value) ? `'${value}` : value;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
-
 export const WAITLIST_CSV_HEADER = ["joined_at_utc", "email", "name", "answer", "source"] as const;
 
 export function waitlistCsv(rows: Awaited<ReturnType<typeof listWaitlist>>): string {
@@ -58,6 +53,5 @@ export function waitlistCsv(rows: Awaited<ReturnType<typeof listWaitlist>>): str
     WAITLIST_CSV_HEADER,
     ...rows.map((row) => [row.createdAt.toISOString(), row.email, row.name ?? "", row.answer ?? "", row.utmSource]),
   ];
-  // The byte order mark makes Excel read the file as UTF-8.
-  return `\uFEFF${lines.map((cells) => cells.map(csvCell).join(",")).join("\r\n")}\r\n`;
+  return toCsv(lines);
 }

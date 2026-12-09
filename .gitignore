@@ -3,6 +3,11 @@ node_modules/
 *.tsbuildinfo
 coverage/
 
+# Mutation testing (npm run mutation)
+/reports/
+.stryker-tmp/
+stryker.log
+
 # Secrets and local environment files. Only the .example files are committed.
 .env
 .env.*
