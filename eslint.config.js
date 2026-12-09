@@ -10,6 +10,9 @@ export default defineConfig([
   globalIgnores([
     "build/",
     "coverage/",
+    // Mutation testing output and sandbox (npm run mutation).
+    "reports/",
+    ".stryker-tmp/",
     ".react-router/",
     ".wrangler/",
     "migrations/",
