@@ -7,6 +7,7 @@ import { TextLink } from "~/components/text-link";
 import { Button } from "~/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { getApp } from "~/lib/app-context.server";
 import { authErrorMessage, getAuthClient } from "~/lib/auth-client";
 import { getOptionalUser } from "~/lib/auth.server";
 import { formText } from "~/lib/forms";
@@ -29,11 +30,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const redirectTo = safeRedirectPath(url.searchParams.get("redirectTo"));
   if (await getOptionalUser(request, context)) throw redirect(redirectTo);
   const notice = NOTICES[url.searchParams.get("notice") ?? ""] ?? null;
-  return { redirectTo, notice };
+  return { redirectTo, notice, publicSignup: getApp(context).config.features.publicSignup };
 }
 
 export default function SignIn({ loaderData }: Route.ComponentProps) {
-  const { redirectTo, notice } = loaderData;
+  const { redirectTo, notice, publicSignup } = loaderData;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,9 +65,11 @@ export default function SignIn({ loaderData }: Route.ComponentProps) {
       description={`Welcome back to ${site.name}.`}
       footer={
         <>
-          <p>
-            New here? <TextLink to={withRedirectTo("/sign-up", redirectTo)}>Create an account</TextLink>
-          </p>
+          {publicSignup ? (
+            <p>
+              New here? <TextLink to={withRedirectTo("/sign-up", redirectTo)}>Create an account</TextLink>
+            </p>
+          ) : null}
           <p>
             <TextLink to="/forgot-password">Forgot your password?</TextLink>
           </p>

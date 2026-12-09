@@ -29,6 +29,10 @@ const production = {
   RESEND_API_KEY: "re_configTestOnly",
   STRIPE_SECRET_KEY: SK_TEST,
   STRIPE_WEBHOOK_SECRET: WHSEC,
+  // The landing-page stack is on by default; test/workers/landing.test.ts covers its settings.
+  ADMIN_EMAILS: "owner@example.com",
+  TURNSTILE_SITE_KEY: "configTestOnlySiteKey",
+  TURNSTILE_SECRET_KEY: "configTestOnlySecret",
 };
 
 function problemsFor(env: Record<string, unknown>): string[] {

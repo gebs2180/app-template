@@ -21,6 +21,7 @@
     "db:migrate:preview": "wrangler d1 migrations apply DB --remote --env preview --config wrangler.jsonc",
     "db:migrate:production": "wrangler d1 migrations apply DB --remote --env production --config wrangler.jsonc",
     "db:seed": "node scripts/seed.ts",
+    "admin:create": "node scripts/create-admin.ts",
     "deploy:preview": "node scripts/check-deploy.ts && cross-env CLOUDFLARE_ENV=preview react-router build && wrangler deploy",
     "deploy:production": "node scripts/check-deploy.ts && cross-env CLOUDFLARE_ENV=production react-router build && wrangler deploy",
     "smoke": "node scripts/smoke.ts",

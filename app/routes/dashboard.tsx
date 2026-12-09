@@ -42,6 +42,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     notes,
     purchases,
     product: EXAMPLE_PRODUCT,
+    showCheckout: config.features.checkout,
     checkoutEnabled: config.stripe !== undefined,
     checkoutCancelled: new URL(request.url).searchParams.get("checkout") === "cancelled",
   };
@@ -72,6 +73,9 @@ export async function action({ request, context }: Route.ActionArgs) {
       return { intent: "delete-note", error: null };
     }
     case "checkout": {
+      if (!config.features.checkout) {
+        return data({ intent: "checkout", error: "Checkout is switched off." }, { status: 404 });
+      }
       const product = findProduct(formText(form, "productId"));
       if (!product) return data({ intent: "checkout", error: "Unknown product." }, { status: 400 });
       if (!config.stripe) {
@@ -118,7 +122,7 @@ const STATUS_VARIANT: Record<PurchaseStatus, "default" | "secondary" | "destruct
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
 export default function Dashboard({ loaderData, actionData }: Route.ComponentProps) {
-  const { user, notes, purchases, product, checkoutEnabled, checkoutCancelled } = loaderData;
+  const { user, notes, purchases, product, showCheckout, checkoutEnabled, checkoutCancelled } = loaderData;
   const navigation = useNavigation();
   const noteFetcher = useFetcher<typeof action>();
   const addingNote = noteFetcher.state !== "idle";
@@ -186,7 +190,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
           </Card>
         </section>
 
-        <section aria-labelledby="checkout-heading">
+        <section aria-labelledby="checkout-heading" hidden={!showCheckout}>
           <Card className="h-full">
             <CardHeader>
               <CardTitle>

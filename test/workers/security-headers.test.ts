@@ -26,6 +26,17 @@ describe("document CSP", () => {
     expect(policy.get("frame-src")).toEqual(["'none'"]);
   });
 
+  it("allows Turnstile's script and frame only when Turnstile is configured", () => {
+    const withTurnstile = directives(documentCsp({ nonce, isDev: false, isHttps: true, turnstile: true }));
+    expect(withTurnstile.get("script-src")).toEqual([
+      "'self'",
+      `'nonce-${nonce}'`,
+      "https://challenges.cloudflare.com",
+    ]);
+    expect(withTurnstile.get("frame-src")).toEqual(["https://challenges.cloudflare.com"]);
+    expect(withTurnstile.get("frame-ancestors")).toEqual(["'none'"]);
+  });
+
   it("lets forms post here and redirect to Stripe Checkout only", () => {
     expect(policy.get("form-action")).toEqual(["'self'", "https://checkout.stripe.com"]);
   });

@@ -7,6 +7,7 @@ import { isbot } from "isbot";
 import { renderToReadableStream } from "react-dom/server";
 import { ServerRouter, type EntryContext, type HandleErrorFunction, type RouterContextProvider } from "react-router";
 
+import { getApp } from "./lib/app-context.server";
 import { reportError } from "./lib/observability.server";
 import { createNonce, documentCsp } from "./lib/security-headers.server";
 
@@ -17,12 +18,17 @@ export default async function handleRequest(
   responseStatusCode: number,
   responseHeaders: Headers,
   routerContext: EntryContext,
-  _loadContext: RouterContextProvider,
+  loadContext: RouterContextProvider,
 ) {
   const nonce = createNonce();
   responseHeaders.set(
     "Content-Security-Policy",
-    documentCsp({ nonce, isDev: import.meta.env.DEV, isHttps: new URL(request.url).protocol === "https:" }),
+    documentCsp({
+      nonce,
+      isDev: import.meta.env.DEV,
+      isHttps: new URL(request.url).protocol === "https:",
+      turnstile: getApp(loadContext).config.turnstile !== undefined,
+    }),
   );
 
   // https://httpwg.org/specs/rfc9110.html#HEAD
