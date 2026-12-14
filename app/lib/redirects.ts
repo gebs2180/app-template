@@ -16,10 +16,20 @@ export function safeRedirectPath(value: string | null | undefined, fallback = DE
   try {
     const url = new URL(value, PARSE_ORIGIN);
     if (url.origin !== PARSE_ORIGIN) return fallback;
-    return `${url.pathname}${url.search}${url.hash}`;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // Normalizing folds dot segments, so "/..//evil.example" and "/%2e%2e//evil.example" come out as
+    // "//evil.example", which a browser reads as another host. Check the result, not just the input.
+    if (!isPlainPath(path)) return fallback;
+    return path;
   } catch {
     return fallback;
   }
+}
+
+/** A path a browser resolves on this origin: one leading "/", not "//" or "/\", and it stays here when re-parsed. */
+function isPlainPath(path: string): boolean {
+  if (!path.startsWith("/") || path.startsWith("//") || path.startsWith("/\\")) return false;
+  return new URL(path, PARSE_ORIGIN).origin === PARSE_ORIGIN;
 }
 
 /** `path` with `?redirectTo=` added, unless the target is the default. For links between the auth pages. */
