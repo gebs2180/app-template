@@ -18,7 +18,7 @@ const RENAMED_FILES = [
   "app/lib/site.ts",
   "DESIGN.md",
   "README.md",
-  "CLAUDE.md",
+  "AGENTS.md",
   "docs/deploy.md",
 ];
 
@@ -87,10 +87,10 @@ describe("new-app", () => {
     expect(readme).not.toContain("The golden template every");
     expect(readme).toContain("https://github.com/gebs2180/app-template");
 
-    const claude = read("CLAUDE.md");
-    expect(claude).toContain("This app is **Card Ledger** (`card-ledger`). Keep track of a card collection.");
-    expect(claude).toContain("It started as a copy of `gebs2180/app-template`.");
-    expect(claude).not.toContain("template.autoshed.app");
+    const agents = read("AGENTS.md");
+    expect(agents).toContain("This app is **Card Ledger** (`card-ledger`). Keep track of a card collection.");
+    expect(agents).toContain("It started as a copy of `gebs2180/app-template`.");
+    expect(agents).not.toContain("template.autoshed.app");
   });
 
   it.runIf(inTemplate)("doesn't rename a new value that contains a template one", () => {

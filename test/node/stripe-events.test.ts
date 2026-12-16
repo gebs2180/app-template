@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { WEBHOOK_EVENTS } from "../../app/lib/stripe-events.ts";
 
 const root = resolve(import.meta.dirname, "../..");
-const DOCS = ["README.md", "CLAUDE.md", ".dev.vars.example", "app/routes/api.stripe-webhook.ts"];
+const DOCS = ["README.md", "AGENTS.md", ".dev.vars.example", "app/routes/api.stripe-webhook.ts"];
 const EVENT_NAME = /\b(?:checkout\.session|charge(?:\.dispute)?)\.[a-z_]+/g;
 
 describe("docs/deploy.md", () => {

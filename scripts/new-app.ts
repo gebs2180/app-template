@@ -1,6 +1,6 @@
 /**
  * Turns a fresh copy of the template into a new app: renames it everywhere it is named, then prints what is left
- * (databases, secrets, first deploy). See "Start a new app" in CLAUDE.md.
+ * (databases, secrets, first deploy). See "Start a new app" in AGENTS.md.
  *
  *   npm run new-app -- <slug> "<Display name>" ["<One-line description>"]
  *   npm run new-app -- card-ledger "Card Ledger" "Keep track of a card collection."
@@ -97,8 +97,8 @@ function describeInReadme(content: string, description: string | undefined): str
   return content.replace(/The golden template every[\s\S]*?(?=\n\n)/, () => intro);
 }
 
-/** CLAUDE.md's "What this is" describes the template: say which app this is instead. */
-function describeInClaudeMd(content: string, { slug, name, description }: NewAppOptions): string {
+/** AGENTS.md's "What this is" describes the template: say which app this is instead. */
+function describeInAgentsMd(content: string, { slug, name, description }: NewAppOptions): string {
   const templateSentence = "Every app in the Autonomous App Lab starts as a copy of it.";
   if (!content.includes(templateSentence)) return content;
   const about = `This app is **${name}** (\`${slug}\`).${description ? ` ${description.trim()}` : ""}`;
@@ -137,7 +137,7 @@ function edits(options: NewAppOptions): Record<string, (content: string) => stri
     "DESIGN.md": rename,
     // Rename first: the new intro links to the template, which must keep its name.
     "README.md": (content) => describeInReadme(rename(content), description),
-    "CLAUDE.md": (content) => describeInClaudeMd(content, options),
+    "AGENTS.md": (content) => describeInAgentsMd(content, options),
     "docs/deploy.md": rename,
   };
 }
@@ -166,7 +166,7 @@ export function renameApp(root: string, options: NewAppOptions, { force = false 
 }
 
 export function nextSteps({ slug }: NewAppOptions): string {
-  return `Next steps (CLAUDE.md, "Start a new app", has the details):
+  return `Next steps (AGENTS.md, "Start a new app", has the details):
   1. npm run setup        local .dev.vars and local database
   2. npm run dev          http://localhost:5173
   3. Commit the renamed files.

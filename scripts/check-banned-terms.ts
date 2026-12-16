@@ -1,6 +1,6 @@
 /**
  * Fails when tracked files use a banned trademark term: other companies' names stay out of app code, copy, assets,
- * test data and docs without Zach's written legal OK (CLAUDE.md, "Trademarks"). Runs in CI's lint job.
+ * test data and docs without Zach's written legal OK (AGENTS.md, "Trademarks"). Runs in CI's lint job.
  *
  *   node scripts/check-banned-terms.ts
  *

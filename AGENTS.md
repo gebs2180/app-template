@@ -1,6 +1,7 @@
-# CLAUDE.md
+# AGENTS.md
 
-Instructions for agents building an app from this template. Read this file, then `DESIGN.md` before any UI work.
+Instructions for agents building an app from this template. Every coding tool reads this file: Codex directly,
+Claude Code through `CLAUDE.md`. Read this file, then `DESIGN.md` before any UI work.
 The person who owns these apps is Zach: "Zach" below means him.
 
 ## What this is
@@ -182,7 +183,11 @@ environment), all `"true"` by default and validated by `parseConfig`:
   confirmed address listed in `ADMIN_EMAILS`; anyone else gets 404. The owner's account comes from
   `npm run admin:create` while sign-up is off. The CSV export defuses cells that spreadsheets would run as formulas.
 - The privacy note on the home page promises what the code stores: change them together. Replace the template copy
-  (`WAITLIST_QUESTION` in `app/lib/waitlist.ts`, the home page text) before a page goes out.
+  (`WAITLIST_QUESTION` in `app/lib/waitlist.ts`, the home page text) before a page goes out. Keep the "who runs this"
+  line under the form (`app/components/who-runs-this.tsx`): every test page carries it.
+- Traffic sources (`app/lib/traffic.ts`): `ads`, plus the channels of the lab's tracked links
+  (`autoshed.app/go/<channel>/<campaign>`): `direct-note`, `host`, `group`, `intro`, `social`. Any other
+  `utm_source` is `other`, none is `none`. The column is plain text, so adding a source needs no migration.
 - Tests run with every switch on (`vitest.config.ts`); `test/workers/landing.test.ts` switches them off.
 
 ## Security and operations
