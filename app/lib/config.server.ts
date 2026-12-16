@@ -34,6 +34,17 @@ export interface AppConfig {
   adminEmails: readonly string[];
   /** Unset with the waitlist off, or locally without keys: the waitlist then relies on its honeypot and rate limits. */
   turnstile: TurnstileConfig | undefined;
+  /**
+   * Lowercase addresses that get operations alerts and the daily summary (app/lib/alerts.server.ts): ADMIN_EMAILS,
+   * read whatever the waitlist switch says. Empty means alerts are only logged.
+   */
+  alertEmails: readonly string[];
+  /** Reply-To on every email the app sends, and the contact address in the page footer. Unset: neither. */
+  supportEmail: string | undefined;
+  /** A notice shown at the top of every page (MAINTENANCE_BANNER). Unset: no banner. */
+  maintenanceBanner: string | undefined;
+  /** Sends today (UTC) at which ALERT recipients get one warning email a day (EMAIL_DAILY_ALERT_AT). */
+  emailDailyAlertAt: number;
 }
 
 export interface TurnstileConfig {
@@ -73,7 +84,30 @@ const envSchema = z.object({
   ADMIN_EMAILS: optionalString,
   TURNSTILE_SITE_KEY: optionalString,
   TURNSTILE_SECRET_KEY: optionalString,
+  SUPPORT_EMAIL: optionalString,
+  MAINTENANCE_BANNER: optionalString,
+  EMAIL_DAILY_ALERT_AT: z
+    .string()
+    .regex(/^[1-9][0-9]{0,6}$/, "must be a whole number from 1")
+    .default("80"),
 });
+
+/** Longer notices don't fit the banner; keep it to a sentence or two. */
+export const MAINTENANCE_BANNER_MAX = 300;
+const EMAIL_PATTERN = /^[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+$/;
+
+/** Comma-separated addresses, lowercased; problems name the setting, never its value. */
+function parseEmailList(raw: string | undefined, name: string, problems: string[]): string[] {
+  const emails = (raw ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+  if (emails.some((email) => !/^[^\s@]+@[^\s@]+$/.test(email))) {
+    problems.push(`${name} must be a comma-separated list of email addresses`);
+    return [];
+  }
+  return emails;
+}
 
 export function isLiveStripeKey(key: string): boolean {
   return LIVE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
@@ -184,6 +218,18 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     checkout: vars.CHECKOUT_ENABLED === "true",
   };
   const landing = features.waitlist ? parseLandingSettings(vars, deployed, problems) : undefined;
+  // Alerts go to ADMIN_EMAILS even with the waitlist off (when /admin is closed): keep the secret set for them. With
+  // the waitlist off the setting isn't validated (an app may not need it), so entries that aren't addresses are skipped.
+  const alertEmails =
+    landing?.adminEmails ??
+    (vars.ADMIN_EMAILS ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter((email) => /^[^\s@]+@[^\s@]+$/.test(email));
+
+  if (vars.SUPPORT_EMAIL && !EMAIL_PATTERN.test(vars.SUPPORT_EMAIL)) {
+    problems.push("SUPPORT_EMAIL must be one email address, e.g. support@example.com");
+  }
 
   if (problems.length > 0) throw new ConfigError(problems);
 
@@ -197,6 +243,14 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     features,
     adminEmails: landing?.adminEmails ?? [],
     turnstile: landing?.turnstile,
+    alertEmails,
+    supportEmail: vars.SUPPORT_EMAIL?.toLowerCase(),
+    // Cut, never refused: a banner set during an incident must not take every page down with a config error.
+    maintenanceBanner:
+      vars.MAINTENANCE_BANNER && vars.MAINTENANCE_BANNER.length > MAINTENANCE_BANNER_MAX
+        ? `${vars.MAINTENANCE_BANNER.slice(0, MAINTENANCE_BANNER_MAX - 1)}…`
+        : vars.MAINTENANCE_BANNER,
+    emailDailyAlertAt: Number(vars.EMAIL_DAILY_ALERT_AT),
   };
 }
 
@@ -209,13 +263,9 @@ function parseLandingSettings(
   deployed: boolean,
   problems: string[],
 ): { adminEmails: string[]; turnstile: TurnstileConfig | undefined } {
-  const adminEmails = (vars.ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((email) => email.trim().toLowerCase())
-    .filter(Boolean);
-  if (adminEmails.some((email) => !/^[^\s@]+@[^\s@]+$/.test(email))) {
-    problems.push("ADMIN_EMAILS must be a comma-separated list of email addresses");
-  } else if (deployed && adminEmails.length === 0) {
+  const before = problems.length;
+  const adminEmails = parseEmailList(vars.ADMIN_EMAILS, "ADMIN_EMAILS", problems);
+  if (problems.length === before && deployed && adminEmails.length === 0) {
     problems.push('ADMIN_EMAILS is required while WAITLIST_ENABLED is "true" (or set WAITLIST_ENABLED to "false")');
   }
 

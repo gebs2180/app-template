@@ -5,14 +5,17 @@
  *  2. builds the per-request app context that loaders and actions read with `getApp(context)`,
  *  3. runs React Router,
  *  4. adds security headers and session cookies, and logs one structured line.
+ * A server error on the way is logged, sent to Sentry (with a DSN) and emailed as an alert (observability.server.ts).
  */
 import { RouterContextProvider } from "react-router";
 
 import { createDb } from "../app/db/client.server";
 import { appContext } from "../app/lib/app-context.server";
 import { ConfigError, isLocalHostname, loadConfig } from "../app/lib/config.server";
+import { reportFailure } from "../app/lib/alerts.server";
 import { log, loggablePath, serializeError, withLogContext } from "../app/lib/log.server";
-import { reportError } from "../app/lib/observability.server";
+import { getAlertContext } from "../app/lib/mailer.server";
+import { reportError, routeKey, withRequestAlerts, type RequestAlerts } from "../app/lib/observability.server";
 import { countedView, recordPageView } from "../app/lib/page-views.server";
 import { applySecurityHeaders } from "../app/lib/security-headers.server";
 
@@ -28,6 +31,7 @@ async function handle(
   env: Env,
   ctx: ExecutionContext,
   requestId: string,
+  alerts: RequestAlerts,
 ): Promise<Response> {
   const url = new URL(request.url);
   let config;
@@ -56,6 +60,10 @@ async function handle(
   const context = new RouterContextProvider();
   const db = createDb(env.DB);
   context.set(appContext, { env, ctx, config, db, requestId, responseHeaders });
+  const key = routeKey(request.method, loggablePath(url.pathname));
+  alerts.report = (error) => {
+    ctx.waitUntil(reportFailure(getAlertContext({ config, db }), { source: "request", key, error }));
+  };
 
   const response = await requestHandler(request, context);
   // Page views are part of the landing-page stack (WAITLIST_ENABLED).
@@ -80,23 +88,27 @@ export function createFetchHandler(requestHandler: RouterRequestHandler) {
     const requestId = crypto.randomUUID();
     // Log the path only: query strings can carry tokens (verification links), and loggablePath removes the token
     // from password reset links.
-    return withLogContext({ requestId, method: request.method, path: loggablePath(url.pathname) }, async () => {
-      const started = Date.now();
-      let response: Response;
-      try {
-        response = await handle(requestHandler, request, env, ctx, requestId);
-      } catch (error) {
-        reportError(error, { phase: "request" });
-        response = errorResponse(500, "Internal server error.\n");
-      }
-      applySecurityHeaders(response.headers, { isHttps: url.protocol === "https:" });
-      response.headers.set("X-Request-Id", requestId);
-      log.info("http.request", {
-        status: response.status,
-        durationMs: Date.now() - started,
-        cfRay: request.headers.get("cf-ray") ?? undefined,
-      });
-      return response;
-    });
+    const alerts: RequestAlerts = {};
+    const context = { requestId, method: request.method, path: loggablePath(url.pathname) };
+    return withLogContext(context, () =>
+      withRequestAlerts(alerts, async () => {
+        const started = Date.now();
+        let response: Response;
+        try {
+          response = await handle(requestHandler, request, env, ctx, requestId, alerts);
+        } catch (error) {
+          reportError(error, { phase: "request" });
+          response = errorResponse(500, "Internal server error.\n");
+        }
+        applySecurityHeaders(response.headers, { isHttps: url.protocol === "https:" });
+        response.headers.set("X-Request-Id", requestId);
+        log.info("http.request", {
+          status: response.status,
+          durationMs: Date.now() - started,
+          cfRay: request.headers.get("cf-ray") ?? undefined,
+        });
+        return response;
+      }),
+    );
   };
 }

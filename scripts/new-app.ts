@@ -139,6 +139,7 @@ function edits(options: NewAppOptions): Record<string, (content: string) => stri
     "README.md": (content) => describeInReadme(rename(content), description),
     "AGENTS.md": (content) => describeInAgentsMd(content, options),
     "docs/deploy.md": rename,
+    "docs/ops/monitoring.md": rename,
   };
 }
 
