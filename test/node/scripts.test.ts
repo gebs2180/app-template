@@ -20,6 +20,7 @@ const RENAMED_FILES = [
   "README.md",
   "AGENTS.md",
   "docs/deploy.md",
+  "docs/ops/runbook.md",
 ];
 
 /** Renaming can only be tested on the template itself: an app made from it has nothing left to rename. */
@@ -80,6 +81,11 @@ describe("new-app", () => {
     expect(runbook).not.toMatch(/app-template|App Template|template\.autoshed\.app/);
     expect(runbook).toContain("https://card-ledger.autoshed.app/api/stripe/webhook");
     expect(runbook).toContain("wrangler d1 delete card-ledger-preview");
+
+    const opsRunbook = read("docs/ops/runbook.md");
+    expect(opsRunbook).not.toMatch(/app-template|App Template|template\.autoshed\.app/);
+    expect(opsRunbook).toContain("wrangler tail card-ledger-preview");
+    expect(opsRunbook).toContain("npm.cmd run smoke -- https://card-ledger.autoshed.app");
 
     const readme = read("README.md");
     expect(readme).toContain("# Card Ledger\n\nKeep track of a card collection.\n\nBuilt from");
