@@ -20,7 +20,8 @@ Some sections set a PowerShell variable in one block and use it in the next: run
 ## When something looks wrong
 
 The lab's health check (`autonomy`, workflow **live-health**, every 30 minutes) emails Zach when a check fails. Its
-run page has a table of every check. Then, in this order:
+run page has a table of every check. Sentry, the alerts, the maintenance banner and the other switches are in
+[monitoring.md](monitoring.md). Then, in this order:
 
 1. **Is it down?** Run the smoke test. It names the failing check:
 

@@ -21,6 +21,7 @@ const RENAMED_FILES = [
   "AGENTS.md",
   "docs/deploy.md",
   "docs/ops/runbook.md",
+  "docs/ops/monitoring.md",
 ];
 
 /** Renaming can only be tested on the template itself: an app made from it has nothing left to rename. */

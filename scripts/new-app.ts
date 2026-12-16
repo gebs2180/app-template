@@ -140,6 +140,7 @@ function edits(options: NewAppOptions): Record<string, (content: string) => stri
     "AGENTS.md": (content) => describeInAgentsMd(content, options),
     "docs/deploy.md": rename,
     "docs/ops/runbook.md": rename,
+    "docs/ops/monitoring.md": rename,
   };
 }
 
