@@ -9,13 +9,13 @@ Every command runs in Windows PowerShell in this app's folder (`~\projects\app-t
 ([deploy.md](../deploy.md), steps 0 and 1). Steps marked **Zach** change something live; the rest only read.
 Some sections set a PowerShell variable in one block and use it in the next: run those in the same window.
 
-| What | Name |
-|---|---|
-| Host | `https://template.autoshed.app` |
-| Worker | `app-template-preview` |
-| Database | `app-template-preview` (binding `DB`, environment `preview`) |
-| Logs | **Workers & Pages > app-template-preview > Observability**, or `wrangler tail` (below) |
-| Mail for users' requests | `privacy@autoshed.app` (to Zach) |
+| What                     | Name                                                                                   |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| Host                     | `https://template.autoshed.app`                                                        |
+| Worker                   | `app-template-preview`                                                                 |
+| Database                 | `app-template-preview` (binding `DB`, environment `preview`)                           |
+| Logs                     | **Workers & Pages > app-template-preview > Observability**, or `wrangler tail` (below) |
+| Mail for users' requests | `privacy@autoshed.app` (to Zach)                                                       |
 
 ## When something looks wrong
 
@@ -75,6 +75,7 @@ fixed.
     ```
 
     A rollback swaps code and config only: migrations and secrets stay ([deploy.md](../deploy.md), step 10).
+
   - **Error 1027 on every app at once:** the lab account's free daily request limit (100,000). Every app is down
     until midnight UTC; nothing to fix in the code. Send saved reply 1. Moving to Workers Paid is Zach's call.
   - **`exceededCpu` in the logs:** a request went over the free plan's 10 ms of CPU. Note which path; a session can
@@ -117,6 +118,7 @@ fixed.
   ```
 
   `email.sent` means Resend took it; `auth.email.failed` means it didn't, and the line says why.
+
 - **Likely causes:**
   - **HTTP 429 from Resend:** the daily or monthly quota (on the free plan, 100 a day shared by every app and
     project on the account). Resend doesn't queue or retry it: the email is lost. Wait for the next UTC day, or
