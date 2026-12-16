@@ -146,3 +146,36 @@ export const formRateLimit = sqliteTable("form_rate_limit", {
   count: integer("count").notNull(),
   windowStart: integer("window_start", { mode: "timestamp_ms" }).notNull(),
 });
+
+/**
+ * Operations failures (app/lib/alerts.server.ts): where it failed, a short key and the error's class. Never personal
+ * data or error messages, which can quote an address. Read by the alert throttle and the daily summary; kept 7 days.
+ */
+export const opsFailure = sqliteTable(
+  "ops_failure",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    /** One of FAILURE_SOURCES: "request", "email", "cron", or an app's own job step. */
+    source: text("source").notNull(),
+    /** What failed within the source: a route such as "POST /sign-up", a cron schedule. Throttled per source and key. */
+    key: text("key").notNull(),
+    errorClass: text("error_class").notNull(),
+    /** True when this failure was emailed to ADMIN_EMAILS (at most once an hour per source and key). */
+    alerted: integer("alerted", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [index("ops_failure_created_at_idx").on(table.createdAt)],
+);
+
+/** Emails this app sent per UTC day, for the quota warning and the daily summary. Counts only. */
+export const emailSendCount = sqliteTable("email_send_count", {
+  /** "YYYY-MM-DD", UTC. */
+  day: text("day").primaryKey(),
+  sent: integer("sent").notNull(),
+  /** Set once the day's quota warning has gone out, so it goes out once. */
+  warned: integer("warned", { mode: "boolean" }).notNull().default(false),
+});

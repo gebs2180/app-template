@@ -11,7 +11,7 @@ import { redirect, type RouterContextProvider } from "react-router";
 import { getApp, type AppContext } from "./app-context.server";
 import { createAuth, type Auth } from "./auth-config.server";
 import type { AppConfig } from "./config.server";
-import { createMailer } from "./email.server";
+import { getMailer } from "./mailer.server";
 import { site } from "./site";
 
 const instances = new WeakMap<AppConfig, Auth>();
@@ -23,7 +23,7 @@ export function getAuth(app: Pick<AppContext, "config" | "db">): Auth {
     auth = createAuth({
       db: app.db,
       config: app.config,
-      mailer: createMailer(app.config, site.name),
+      mailer: getMailer(app),
       waitUntil,
       appName: site.name,
     });

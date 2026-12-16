@@ -13,6 +13,7 @@ import {
   useRouteLoaderData,
 } from "react-router";
 
+import { MaintenanceBanner, SupportLink } from "~/components/site-notices";
 import { Button } from "~/components/ui/button";
 import { isAdmin } from "~/lib/admin.server";
 import { getApp } from "~/lib/app-context.server";
@@ -37,10 +38,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     user: session ? { name: session.user.name, isAdmin: isAdmin(config, session.user) } : null,
     publicSignup: config.features.publicSignup,
     waitlist: config.features.waitlist,
+    supportEmail: config.supportEmail ?? null,
+    maintenanceBanner: config.maintenanceBanner ?? null,
   };
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  // Undefined when the root loader didn't run (e.g. it threw): no banner or support line then.
+  const data = useRouteLoaderData<typeof loader>("root");
   return (
     <html lang="en">
       <head>
@@ -57,6 +62,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           Skip to main content
         </a>
         <div className="flex min-h-dvh flex-col">
+          <MaintenanceBanner message={data?.maintenanceBanner} />
           <SiteHeader />
           <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 focus:outline-none sm:px-6">
             {children}
@@ -64,8 +70,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <footer className="border-t border-border">
             <p className="mx-auto flex w-full max-w-5xl flex-wrap justify-between gap-3 px-4 py-6 text-sm text-muted-foreground sm:px-6">
               <span>{site.name}</span>
-              {/* The privacy note sits next to the waitlist form on the home page. */}
-              <PrivacyLink />
+              <span className="flex flex-wrap gap-3">
+                <SupportLink email={data?.supportEmail} />
+                {/* The privacy note sits next to the waitlist form on the home page. */}
+                <PrivacyLink />
+              </span>
             </p>
           </footer>
         </div>

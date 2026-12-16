@@ -48,6 +48,9 @@ jobs:
       # Other companies' trademarks stay out of code, assets and docs (AGENTS.md, "Trademarks"). Needs no install.
       - name: Banned trademark terms
         run: node scripts/check-banned-terms.ts
+      # A migration that drops or renames, or adds a NOT NULL column without a default, breaks rollback. Needs no install.
+      - name: Migrations safe to roll back
+        run: node scripts/check-migrations.ts
       - run: npm ci
       - run: npm run lint
 

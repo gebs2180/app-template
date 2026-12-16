@@ -21,3 +21,6 @@ TURNSTILE_SECRET_KEY=
 
 # Optional locally: Resend API key (re_...). Without it, emails (with their links) are printed in the dev terminal.
 RESEND_API_KEY=
+
+# Not loaded locally, on purpose: SENTRY_DSN (error reporting stays off in development) and MAINTENANCE_BANNER. To see
+# the banner locally, add MAINTENANCE_BANNER to `secrets.required` in wrangler.jsonc for the session (don't commit it).

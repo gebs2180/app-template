@@ -69,7 +69,8 @@ app/
   lib/                     Shared code: site name, products, redirects, auth client, waitlist copy, traffic sources
   entry.server.tsx         SSR with a per-request CSP nonce
   app.css                  Design tokens (must match DESIGN.md)
-workers/app.ts             Worker entry; workers/handler.ts does config checks, context, headers, logging
+workers/app.ts             Worker entry (Sentry only with a DSN); workers/handler.ts does config checks, context,
+                           headers, logging; workers/scheduled.ts runs the Cron Triggers (app/lib/jobs.server.ts)
 migrations/                SQL migrations (generated; review before applying)
 scripts/                   setup-local, seed, smoke, check-deploy, new-app, create-admin, check-banned-terms (Node,
                            type stripping); scripts/lib/admin-sql.ts is create-admin's SQL, also tested in workerd
@@ -160,11 +161,18 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
   `env.production`. Bindings, `vars` and `secrets` are not inherited: repeat them in every environment. The build
   picks the environment from `CLOUDFLARE_ENV` (see the `deploy:*` scripts).
 - `secrets.required` must list every secret the app reads: Wrangler loads only the listed names from `.dev.vars`.
-  Add a new secret there (all three environments), to `.dev.vars.example` (name only), and to `parseConfig`.
+  Add a new secret there (all three environments), to `.dev.vars.example` (name only), and to `parseConfig`. The two
+  exceptions, optional secrets that must not block a deploy, are below.
 - `app/lib/config.server.ts` validates the configuration on every request. A bad configuration makes the Worker
   answer 500 and log `config.invalid` with the setting's name (never its value).
-- R2 (`FILES`), Queues (`JOBS`) and Cron Triggers are stubbed, commented out, in `wrangler.jsonc`. Uncomment, create
-  the resource (Zach), then `npm run typegen`.
+- R2 (`FILES`) and Queues (`JOBS`) are stubbed, commented out, in `wrangler.jsonc`. Uncomment, create the resource
+  (Zach), then `npm run typegen`. One Cron Trigger is on (`0 8 * * *`, the daily summary): add an app's jobs to
+  `app/lib/jobs.server.ts`, and count the account's Cron Triggers first (5 on Workers Free).
+- Two optional secrets are not in `secrets.required`, on purpose (Wrangler refuses to deploy while a required secret is
+  unset): `SENTRY_DSN` (error reporting, off without it) and `MAINTENANCE_BANNER` (a notice on every page, set and
+  removed with `wrangler secret put` / `delete`, no code deploy). Their types are in `app/env.d.ts`. Vars
+  `SUPPORT_EMAIL` (Reply-To on every email, and the footer's Help address) and `EMAIL_DAILY_ALERT_AT` are in every
+  environment. See [docs/ops/monitoring.md](docs/ops/monitoring.md).
 
 ## Landing-page stack
 
@@ -199,8 +207,16 @@ environment), all `"true"` by default and validated by `parseConfig`:
   the git commit the Worker was built from. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
   never log secrets, tokens, cookies or URLs with query strings.
 - Errors go through `reportError` (`app/lib/observability.server.ts`), which logs 4xx route responses as
-  `http.not_found` (info) or `http.client_error` (warn) and everything else as `error.unhandled`; it explains
-  where Sentry plugs in once there is a DSN.
+  `http.not_found` (info) or `http.client_error` (warn) and everything else as `error.unhandled`, sends those to
+  Sentry when `SENTRY_DSN` is set (`app/lib/sentry.server.ts`: no headers, cookies, bodies or user fields, and every
+  string scrubbed of addresses and tokens), and emails an alert to `ADMIN_EMAILS` at most hourly per route.
+- Operations alerts (`app/lib/alerts.server.ts`, recorded in `ops_failure`): server errors, failed email sends and
+  failed cron runs; a daily email counter (`email_send_count`) that warns at `EMAIL_DAILY_ALERT_AT`; a daily summary
+  from the cron. No personal data or error messages in them. Send user mail through `getMailer`
+  (`app/lib/mailer.server.ts`) so it is counted. A new job step gets a label and hint in `alerts.server.ts`.
+- CI's lint job runs `node scripts/check-migrations.ts`: a migration that drops, renames, or adds a `NOT NULL` column
+  without a default fails unless it carries a `-- migration-guard: <why it is safe>` line, because a rollback keeps
+  the newer schema.
 
 ## Tests
 
@@ -292,6 +308,11 @@ environment), all `"true"` by default and validated by `parseConfig`:
   (Zach, 2026-12-04)
 - Tests in workerd through `@cloudflare/vitest-plugin`; exact version pins, with install scripts allowed only
   through `allowScripts`; Dependabot with a 3-day cooldown. (Zach, 2026-12-04)
-- `secrets.required` lists every secret in all three Wrangler environments. (Zach, 2026-12-04)
+- `secrets.required` lists every secret in all three Wrangler environments. (Zach, 2026-12-04) Except `SENTRY_DSN` and
+  `MAINTENANCE_BANNER`, which are optional and must not block a deploy. (Session, 2026-12-15)
+- Ops kit from the 2026-12-14 operations review: Sentry through `@sentry/cloudflare` behind `SENTRY_DSN`, with all
+  data collection off and events scrubbed; `Reply-To: SUPPORT_EMAIL`; the maintenance banner as a secret so it needs
+  no code deploy; email alerts, counter and daily summary on the app's own Resend; the CI migration guard. Which
+  Sentry account and the support promise are Zach's (queue G2, G3). (Session, 2026-12-15)
 - Held majors: TypeScript 7 until typescript-eslint supports it, ESLint 10 until eslint-plugin-jsx-a11y does, and
   `@types/node` follows the Node runtime major (24). (Zach, 2026-12-04)
