@@ -1,0 +1,297 @@
+# AGENTS.md
+
+Instructions for agents building an app from this template. Every coding tool reads this file: Codex directly,
+Claude Code through `CLAUDE.md`. Read this file, then `DESIGN.md` before any UI work.
+The person who owns these apps is Zach: "Zach" below means him.
+
+## What this is
+
+A small full-stack web app that runs on Cloudflare Workers: server-rendered React pages, email + password accounts,
+a D1 (SQLite) database and Stripe Checkout in test mode. Every app in the Autonomous App Lab starts as a copy of it.
+Plans and decisions live in `gebs2180/autonomy`.
+
+## Stack
+
+| Layer    | Choice                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------- |
+| Runtime  | Cloudflare Workers (`nodejs_compat`), Wrangler 4, Node 24 locally and in CI (`.nvmrc`)            |
+| Web      | React Router 8 framework mode (SSR), React 19, Vite 8 with `@cloudflare/vite-plugin`, TS strict   |
+| UI       | Tailwind CSS 4, shadcn/ui (`radix-vega` style, lucide icons), Atkinson Hyperlegible Next font     |
+| Data     | D1 through Drizzle ORM; migrations by drizzle-kit, applied by `wrangler d1 migrations apply`      |
+| Auth     | Better Auth: email + password, email verification, password reset; sessions and rate limits in D1 |
+| Payments | Stripe Checkout (test mode), webhook at `/api/stripe/webhook`                                     |
+| Email    | Resend HTTP API; logged to the terminal locally when `RESEND_API_KEY` is empty                    |
+| Tests    | Vitest 5: `workers` project in workerd (`@cloudflare/vitest-plugin`), `node` project for scripts  |
+
+React Router: this is v8 (what Cloudflare's template installs today); v7 docs mostly apply. Read
+`.agents/skills/react-router/SKILL.md` and the installed docs in `node_modules/react-router/docs/` before
+changing routing, loaders, actions or middleware.
+
+## Commands
+
+On Windows use `npm.cmd` (and `npx.cmd`) from PowerShell.
+
+| Command                                              | What it does                                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `npm install`                                        | Install (exact versions; also generates `worker-configuration.d.ts`)              |
+| `npm run setup`                                      | Once per clone: create `.dev.vars` with a generated auth secret, migrate local D1 |
+| `npm run dev`                                        | Dev server on http://localhost:5173 (port is fixed: it is `APP_URL`)              |
+| `npm run db:seed`                                    | Local demo account (prints its password) and sample notes                         |
+| `npm run admin:create -- --env preview`              | Zach: create or reset the owner account (also `--env production`, `--local`)      |
+| `npm run typecheck`                                  | Generate types (Wrangler + React Router), then `tsc -b`                           |
+| `npm run lint` / `npm run format`                    | ESLint (type-aware) + Prettier check / Prettier write                             |
+| `npm test`                                           | All tests (`npx vitest run --project workers` or `--project node` for one)        |
+| `npm run build`                                      | Production build into `build/`                                                    |
+| `npm run preview`                                    | Build, then serve the build locally on 5173                                       |
+| `npm run smoke -- <url>`                             | Read-only checks against a running app (CI runs it against the preview)           |
+| `npm run db:generate -- --name <change>`             | New migration from `app/db/schema.ts`                                             |
+| `npm run db:migrate:local`                           | Apply migrations to the local D1                                                  |
+| `npm run typegen`                                    | Regenerate `Env` types and route types after editing `wrangler.jsonc` or routes   |
+| `npm run new-app -- <slug> "<Name>" "<description>"` | Rename a fresh copy (see "Start a new app")                                       |
+
+Zach runs anything that changes a server: `db:migrate:preview`, `db:migrate:production`, `deploy:preview`,
+`deploy:production`, `wrangler d1 create`, `wrangler secret put`. Sessions run read-only checks only.
+
+Before every commit: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` must pass.
+
+## Layout
+
+```
+app/
+  root.tsx                 Layout, header, skip link, error boundary
+  routes.ts                Route table (add every new route here)
+  routes/                  Pages and resource routes (api.*, healthz)
+  components/ui/           shadcn/ui components (generated, then themed by tokens)
+  components/              App components (AuthLayout, FormAlert, TextLink, Turnstile)
+  db/schema.ts             Drizzle schema (app tables); db/auth-schema.ts is generated by Better Auth
+  lib/*.server.ts          Server-only code: config, auth, payments, email, logging, security headers, and the
+                           landing-page stack (waitlist, rate-limit, page-views, turnstile, admin)
+  lib/                     Shared code: site name, products, redirects, auth client, waitlist copy, traffic sources
+  entry.server.tsx         SSR with a per-request CSP nonce
+  app.css                  Design tokens (must match DESIGN.md)
+workers/app.ts             Worker entry; workers/handler.ts does config checks, context, headers, logging
+migrations/                SQL migrations (generated; review before applying)
+scripts/                   setup-local, seed, smoke, check-deploy, new-app, create-admin, check-banned-terms (Node,
+                           type stripping); scripts/lib/admin-sql.ts is create-admin's SQL, also tested in workerd
+test/workers/              Tests that run in workerd with a real local D1
+test/node/                 Tests for scripts and repository checks (design tokens)
+```
+
+Request flow: `workers/app.ts` → `createFetchHandler` (validates config, builds the app context, adds security
+headers and session cookies, logs one line) → React Router → loaders and actions read
+`getApp(context)` for `{ env, config, db, ctx, requestId }`.
+
+## How to add a database table
+
+1. Add the table to `app/db/schema.ts` (use the `timestamps` helper; reference `user.id` with `onDelete: "cascade"`
+   when rows belong to a user).
+2. `npm run db:generate -- --name add_<table>`, then read the generated SQL in `migrations/`.
+3. `npm run db:migrate:local`, and use it in loaders and actions through `getApp(context).db`.
+4. Scope every query and write to the signed-in user (`where(eq(table.userId, user.id))`): ids from the client
+   are untrusted.
+5. Add tests in `test/workers/` (each test file gets a fresh, migrated database).
+
+Keep SQL portable: use Drizzle's query builder and avoid D1-only SQL where a portable form exists, so an app can
+move to Postgres (through Hyperdrive) when it outgrows D1. D1 has no interactive transactions: use
+`db.batch([...])` for writes that must commit together.
+
+## How to add a page or route
+
+1. Create `app/routes/<name>.tsx` and add it to `app/routes.ts`, then `npm run typegen`.
+2. Export `meta` with a title like `` `Page · ${site.name}` ``, a `loader` and, for forms, an `action`.
+3. If it needs a signed-in user, call `requireUser(request, context)` at the top of the loader AND the action.
+   A parent route's check does not protect a child: React Router runs loaders in parallel and clients can call any
+   route's loader or action directly.
+4. Add the route to `test/workers/auth-guards.test.ts`: to `PROTECTED_PATHS` (the test then proves anonymous
+   visitors are turned away) or, with a reason, to `PUBLIC_ROUTES`. The test fails until you do.
+5. Build the UI from `app/components/ui` and follow `DESIGN.md`: one `h1`, labels on every field, `autoComplete`
+   on personal data, errors in a `FormAlert`, everything usable by keyboard with a visible focus ring.
+6. Validate form input with zod in the action; return `data({ error }, { status: 400 })` on bad input.
+7. Redirect only to paths that passed `safeRedirectPath` (`app/lib/redirects.ts`).
+
+Resource routes (JSON endpoints) return `Response.json(...)` with `Cache-Control: no-store` when the data is
+private. A shadcn component you need: `npx shadcn add <name>` (uses the pinned CLI), then check that its focus ring
+uses `ring-ring` (not `ring-ring/50`) so it stays visible.
+
+## Auth
+
+- Config: `app/lib/auth-config.server.ts`. Email verification is required before sign-in; passwords are 15 to 128
+  characters (`MIN_PASSWORD_LENGTH`, following NIST SP 800-63B rev. 4 for a password that is the only factor);
+  sign-in, sign-up and email endpoints are rate limited (counters in D1).
+- Auth forms call Better Auth from the browser (`app/lib/auth-client.ts`) so its origin checks and rate limits
+  apply. Server-side `auth.api.*` calls skip both: don't use them for user-facing sign-in or sign-up.
+- After changing Better Auth options or plugins, regenerate its tables:
+  `npx auth@1.7.29 generate --config scripts/auth-schema.config.ts --output app/db/auth-schema.ts --yes`, then
+  `npm run db:generate`.
+- Locally, verification and reset links are printed in the dev server's terminal.
+
+## Payments
+
+- Products live in `app/lib/products.ts` (prices in cents). Checkout: `createCheckoutSession` in
+  `app/lib/payments.server.ts`; the success page only reads the purchase, the webhook marks it paid.
+- Every product needs a Stripe product tax code (`taxCode`, from https://docs.stripe.com/tax/tax-codes), sent as
+  `product_data.tax_code`. With Managed Payments or Stripe Tax on, Checkout fails without one ("product tax code
+  is missing"); with one, checkouts work whether or not they are on. Use `TAX_CODES.saasPersonal`
+  (`txcd_10103000`, the example's) or `TAX_CODES.saasBusiness` (`txcd_10103001`, software bought for work), or
+  another code that fits what the app sells. A product without one fails typecheck.
+- Managed Payments (Stripe as merchant of record) is set explicitly on every Checkout Session
+  (`managed_payments[enabled]`), on by default; a product sets `managedPayments: false` to opt out. Only digital,
+  fully automated products qualify. With it on, Checkout refuses `automatic_tax`, `tax_id_collection`,
+  `payment_method_types`, shipping and statement-descriptor options: don't add them.
+- Checkout Sessions carry `metadata.appUrl`; the webhook ignores sessions whose `appUrl` isn't this app's
+  `APP_URL`, because every app and environment on the Stripe account receives every event.
+- The webhook verifies the signature on the raw body (`constructEventAsync`), records the event id in
+  `stripe_event` in the same D1 batch as its effects, and ignores redeliveries. Effects are idempotent upserts that
+  never downgrade a paid purchase. Put emails or API calls triggered by an event on a Queue keyed on the event id.
+- Refunds revoke: a full refund (`charge.refunded`) moves the purchase to `refunded`, a lost dispute
+  (`charge.dispute.closed`) to `charged_back`; both are final. They find the purchase by PaymentIntent and are
+  recorded in `payment_revocation` first, so one that arrives before `checkout.session.completed` still applies.
+  Partial refunds keep access. Gate what a purchase unlocks on `hasPaidPurchase` (status `paid` only).
+- Local webhooks: Zach runs
+  `stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,charge.refunded,charge.dispute.closed --forward-to localhost:5173/api/stripe/webhook`
+  and pastes the printed `whsec_...` into `.dev.vars` as `STRIPE_WEBHOOK_SECRET`, with a test key
+  (`sk_test_`/`rk_test_`) as `STRIPE_SECRET_KEY`. The Stripe CLI requires `--events`: the list is `WEBHOOK_EVENTS`
+  in `app/lib/stripe-events.ts`, and `test/node/stripe-events.test.ts` keeps the docs in step
+  with it. Test card: 4242 4242 4242 4242, any future date, any CVC.
+
+## Configuration and secrets
+
+- `wrangler.jsonc` has three environments: the top level is **local only**, plus `env.preview` and
+  `env.production`. Bindings, `vars` and `secrets` are not inherited: repeat them in every environment. The build
+  picks the environment from `CLOUDFLARE_ENV` (see the `deploy:*` scripts).
+- `secrets.required` must list every secret the app reads: Wrangler loads only the listed names from `.dev.vars`.
+  Add a new secret there (all three environments), to `.dev.vars.example` (name only), and to `parseConfig`.
+- `app/lib/config.server.ts` validates the configuration on every request. A bad configuration makes the Worker
+  answer 500 and log `config.invalid` with the setting's name (never its value).
+- R2 (`FILES`), Queues (`JOBS`) and Cron Triggers are stubbed, commented out, in `wrangler.jsonc`. Uncomment, create
+  the resource (Zach), then `npm run typegen`.
+
+## Landing-page stack
+
+A new app starts as a landing page that tests demand. Three switches in `wrangler.jsonc` `vars` (every
+environment), all `"true"` by default and validated by `parseConfig`:
+
+- `WAITLIST_ENABLED`: the stack. The home page (`app/routes/home.tsx`) shows a waitlist form saved by
+  `app/lib/waitlist.server.ts` (honeypot, validation, D1 rate limits per network and overall in
+  `rate-limit.server.ts`, then Turnstile when configured); `workers/handler.ts` counts home page views by UTC day and
+  `utm_source` (`page-views.server.ts`, `traffic.ts`), without cookies; `/admin` and `/admin/waitlist.csv` show
+  both to the owner. Deployed, it needs the `ADMIN_EMAILS` and `TURNSTILE_SECRET_KEY` secrets and the
+  `TURNSTILE_SITE_KEY` var. Off, the app reads none of them: drop the two secrets from `secrets.required` too.
+- `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED`: a landing page sets them to `"false"`; sign-up then answers 404 (page and
+  API) and the dashboard hides and refuses checkout. The MVP turns them on and the stack off.
+- `/admin`: `requireAdmin` (`app/lib/admin.server.ts`) in every loader AND action: signed in, the stack on, and a
+  confirmed address listed in `ADMIN_EMAILS`; anyone else gets 404. The owner's account comes from
+  `npm run admin:create` while sign-up is off. The CSV export defuses cells that spreadsheets would run as formulas.
+- The privacy note on the home page promises what the code stores: change them together. Replace the template copy
+  (`WAITLIST_QUESTION` in `app/lib/waitlist.ts`, the home page text) before a page goes out. Keep the "who runs this"
+  line under the form (`app/components/who-runs-this.tsx`): every test page carries it.
+- Traffic sources (`app/lib/traffic.ts`): `ads`, plus the channels of the lab's tracked links
+  (`autoshed.app/go/<channel>/<campaign>`): `direct-note`, `host`, `group`, `intro`, `social`. Any other
+  `utm_source` is `other`, none is `none`. The column is plain text, so adding a source needs no migration.
+- Tests run with every switch on (`vitest.config.ts`); `test/workers/landing.test.ts` switches them off.
+
+## Security and operations
+
+- CSP: `app/lib/security-headers.server.ts`. Documents get a per-request nonce; scripts never get `'unsafe-inline'`
+  or `'unsafe-eval'`. A new third-party origin goes into the one matching directive there. Static files get their
+  headers from `public/_headers`.
+- `/healthz` checks D1 and that every file in `migrations/` is applied (503 naming the missing ones), and reports
+  the git commit the Worker was built from. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
+  never log secrets, tokens, cookies or URLs with query strings.
+- Errors go through `reportError` (`app/lib/observability.server.ts`), which logs 4xx route responses as
+  `http.not_found` (info) or `http.client_error` (warn) and everything else as `error.unhandled`; it explains
+  where Sentry plugs in once there is a DSN.
+
+## Tests
+
+- Workers tests use fake keys defined in `vitest.config.ts`, never real ones, and stub outbound `fetch` (Stripe,
+  Resend). Helpers in `test/workers/helpers.ts`: `createSignedInUser`, `createAppContext`, `routeArgs`, `post`.
+- Storage is isolated per test file, not per test: use unique emails and ids within a file.
+- Write fake Stripe-looking values from parts (`["sk", "test", "x"].join("_")`) so secret scanners stay quiet.
+- `test/node/csv.property.test.ts` checks the CSV export with fast-check against a standard CSV parser.
+- `npm run mutation` runs Stryker on the landing-page stack (`stryker.config.json`, about 20 minutes, not in CI).
+  Results and the survivors left on purpose: [docs/mutation-testing.md](docs/mutation-testing.md).
+
+## Rules
+
+- **Secrets**: never read, print or commit `.dev.vars`, `.env` or any real key. Zach pastes every real secret
+  himself (`.dev.vars`, `wrangler secret put`). The repo is public: commit nothing secret, not even test keys.
+- **Live keys**: never add a live Stripe key (`sk_live_`/`rk_live_`) or set `STRIPE_ALLOW_LIVE_KEYS` to `"true"`.
+  Only Zach does that, in production, at launch. The app refuses live keys otherwise.
+- **Trademarks**: no Pokémon names, logos or card art (or any other company's) in code, copy, images or test data
+  without Zach's written legal OK. CI's lint job runs `node scripts/check-banned-terms.ts`, which fails on the
+  terms in `scripts/banned-terms.json` in file names, code, assets, tests and docs. Changing that list or its
+  allowlist is Zach's call.
+- **Accounts and servers**: make no changes to Zach's Cloudflare, Stripe, Resend or GitHub settings. Personal
+  accounts only, nothing from an employer.
+- **Git**: never push to `main`. Branch, open a PR with `--body-file`, turn on auto-merge
+  (`gh pr merge <n> --merge --auto`). Run `/code-review` on the diff before committing: high for auth, money and
+  security changes.
+- **Dependencies**: exact versions only (`.npmrc` has `save-exact`). A new package with an install script needs an
+  entry in `allowScripts` in `package.json`; add one only when the script is needed.
+- **Line endings**: LF (`.gitattributes`). On Windows, write files with an editor or tool that keeps LF.
+
+## Known pitfalls
+
+- Port 5173 must be free: `APP_URL` and Better Auth's trusted origin are `http://localhost:5173`.
+- First load after installing may show "504 Outdated Optimize Dep" in dev: reload.
+- `npm run typegen` after changing `wrangler.jsonc` or adding a route, or types go stale.
+- The top-level Wrangler environment refuses to serve on a non-localhost hostname. Never deploy it: always deploy
+  with `npm run deploy:preview` or `npm run deploy:production`.
+- The deploy scripts refuse anything but a clean `main` that matches `origin/main` (`scripts/check-deploy.ts`): a
+  deploy from a stale checkout once left a merged fix off the preview. Check `/healthz`'s `commit` after a deploy.
+- `wrangler d1 migrations apply` for preview or production changes a server: Zach runs it.
+- Stripe's package prints sourcemap warnings under Vite; `vitest.config.ts` filters them.
+
+## Start a new app
+
+1. Zach creates the repository from this template on GitHub and clones it.
+2. `npm install`, then `npm run new-app -- <slug> "<Display name>" "<One-line description>"`. The slug names the
+   Worker, its databases (`<slug>-preview`, `<slug>-production`) and its preview host, `<slug>.autoshed.app`. The
+   script also renames the app in this file, `README.md`, `DESIGN.md` and `docs/deploy.md`.
+3. `npm run setup`, `npm run dev`, and check sign-up, the emailed link (in the terminal) and the dashboard. Commit
+   the renamed files.
+4. Give the app its identity: accent color and voice in `DESIGN.md` and `app/app.css` together (the design-token
+   test keeps them in step), and `/impeccable init` for `PRODUCT.md` if you use Impeccable.
+5. Deploy the preview by following [docs/deploy.md](docs/deploy.md): exact PowerShell commands for the database,
+   the Stripe webhook endpoint (`<APP_URL>/api/stripe/webhook`, events `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+   `checkout.session.expired`, `charge.refunded`, `charge.dispute.closed`), Managed Payments on in test mode,
+   Resend, the secrets, the deploy and the smoke test. Zach runs every step that
+   changes Cloudflare, Stripe or Resend.
+6. Production follows the same steps with `--env production` and the `:production` scripts, after setting its
+   database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
+   `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
+7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`. Then he runs
+   `node scripts/check-repo.mjs <repo>` in `C:\Users\chief\projects\autonomy` and fixes what it lists (auto-merge
+   allowed, head branches deleted on merge, the required checks, force pushes and deletion blocked). It only reads.
+8. An app that is dropped gets torn down: [docs/deploy.md](docs/deploy.md), "Tear down".
+
+## Decisions
+
+- Stack: React Router on Workers, React + shadcn/ui + Tailwind, D1 through Drizzle, Better Auth, R2/Queues/Cron,
+  Stripe test mode; apps outgrowing D1 move to Postgres through Hyperdrive. Rejected: Next.js via OpenNext,
+  Vercel, a Spring Boot service per app. (Zach, 2026-12-04)
+- No Pokémon names, logos or card art without Zach's legal OK. (Zach, 2026-12-04)
+- React Router v8, the successor to v7, as `create-cloudflare` installs it. (Zach, 2026-12-04)
+- Auth guards in every protected loader AND action (`requireUser`), enforced by `test/workers/auth-guards.test.ts`.
+  (Zach, 2026-12-04)
+- Auth forms call Better Auth from the browser, so its origin checks and rate limits apply. (Zach, 2026-12-04)
+- Rate limit counters live in D1, because Workers isolates share no memory. (Zach, 2026-12-04)
+- Minimum password length 15 (maximum 128), following NIST SP 800-63B rev. 4 for passwords used as the only
+  factor. (Zach, 2026-12-04)
+- Configuration validated on every request (`config.invalid`, 500), and the live-key double gate: live Stripe keys
+  are refused unless `STRIPE_ALLOW_LIVE_KEYS` is `"true"`. (Zach, 2026-12-04)
+- Stripe webhook idempotency through `stripe_event` (recorded in the same D1 batch as the effects), upserts that
+  never downgrade a paid purchase, and `metadata.appUrl` to ignore other apps' and environments' sessions.
+  (Zach, 2026-12-04)
+- Stripe Managed Payments for every digital app that takes real payments, set explicitly on each Checkout Session,
+  on by default, with tax code `txcd_10103000` (personal) or `txcd_10103001` (business); a full refund or a lost
+  dispute revokes the purchase. (Zach, 2026-12-05)
+- shadcn/ui `radix-vega` style, Atkinson Hyperlegible Next, and dark mode that follows the system setting.
+  (Zach, 2026-12-04)
+- Tests in workerd through `@cloudflare/vitest-plugin`; exact version pins, with install scripts allowed only
+  through `allowScripts`; Dependabot with a 3-day cooldown. (Zach, 2026-12-04)
+- `secrets.required` lists every secret in all three Wrangler environments. (Zach, 2026-12-04)
+- Held majors: TypeScript 7 until typescript-eslint supports it, ESLint 10 until eslint-plugin-jsx-a11y does, and
+  `@types/node` follows the Node runtime major (24). (Zach, 2026-12-04)

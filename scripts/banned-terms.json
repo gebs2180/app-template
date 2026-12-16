@@ -16,7 +16,7 @@
   "filenames": ["**"],
   "allow": [
     {
-      "path": "CLAUDE.md",
+      "path": "AGENTS.md",
       "contains": "Pokémon names, logos or card art",
       "reason": "States the trademark rule."
     },

@@ -11,7 +11,7 @@ with accounts, a database and payments wired up, tested and locked down. The pla
 - **Payments**: Stripe Checkout in test mode, with a signed, idempotent webhook
 - **Ops**: `/healthz`, strict security headers (nonce-based CSP, HSTS), JSON logs, CI and Dependabot
 
-Working on the code? Start with [CLAUDE.md](CLAUDE.md): commands, how to add tables and pages, the rules, and the
+Working on the code? Start with [AGENTS.md](AGENTS.md): commands, how to add tables and pages, the rules, and the
 new-app checklist.
 
 ## Run it locally
@@ -28,7 +28,7 @@ Sign up, then open the confirmation link that the dev server prints in its termi
 `RESEND_API_KEY` is set). Or run `npm run db:seed` for a ready-made demo account.
 
 The home page starts as a landing page with a waitlist (the landing-page stack, `WAITLIST_ENABLED` in
-`wrangler.jsonc`; see "Landing-page stack" in [CLAUDE.md](CLAUDE.md)). To open `/admin` locally, put your account's
+`wrangler.jsonc`; see "Landing-page stack" in [AGENTS.md](AGENTS.md)). To open `/admin` locally, put your account's
 address in `ADMIN_EMAILS` in `.dev.vars`.
 
 ### Optional: Stripe test checkout and real email

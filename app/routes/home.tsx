@@ -7,6 +7,7 @@ import { data, Form, Link, useNavigation, useRouteLoaderData } from "react-route
 
 import { FormAlert } from "~/components/form-alert";
 import { Turnstile } from "~/components/turnstile";
+import { WhoRunsThis } from "~/components/who-runs-this";
 import { Button } from "~/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
@@ -100,6 +101,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
             ) : (
               <WaitlistForm waitlist={waitlist} actionData={actionData} />
             )}
+            <WhoRunsThis />
           </section>
           <PrivacyNote />
         </>

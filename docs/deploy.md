@@ -2,7 +2,7 @@
 
 A runbook for the first deploy of this app's `preview` environment to **https://template.autoshed.app**, and for
 removing it again, from Windows PowerShell in the repository root. `npm run new-app` rewrites the names and the
-host in this file (see "Start a new app" in [CLAUDE.md](../CLAUDE.md)).
+host in this file (see "Start a new app" in [AGENTS.md](../AGENTS.md)).
 
 Steps marked **Zach** change Cloudflare, Stripe or Resend. Only Zach runs them, in his own shell. Secrets never go
 into a chat, a file in the repository or a commit: each one is typed or piped straight into `wrangler secret put`.
