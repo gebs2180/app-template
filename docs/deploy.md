@@ -362,18 +362,30 @@ still fails with `Authentication error [code: 10000]`, add **Zone · Zone · Rea
 up the zone of a route), and record here which permission it needed.
 
 Know what it can reach: Cloudflare can't limit Workers Scripts or D1 to one Worker or database, so the token can
-edit every Worker and database on the lab account, production included. That is why it lives only as a GitHub
-secret, reaches only the three Wrangler steps of the deploy job, and expires.
+edit every Worker and database on the lab account, production included. That is why it lives only as a secret of
+the `preview` GitHub environment, which accepts only `main`, reaches only the three Wrangler steps of the deploy job, and expires.
 
 **TTL: 90 days.** Set the token's end date 90 days out, then record it here and put a reminder in your calendar a
 week before:
 
 - Token expires: _not created yet_
 
-Store it in the repository. This form asks for the value, so the token never lands in your shell history:
+Store it as a secret of the `preview` environment, never as a repository secret: a repository secret can be read by a
+workflow edited on any branch, an environment secret only by jobs the environment accepts. Create the environment
+once, limited to `main`:
 
 ```powershell
-gh secret set CLOUDFLARE_API_TOKEN --repo gebs2180/app-template
+gh api -X PUT repos/gebs2180/app-template/environments/preview -F "deployment_branch_policy[protected_branches]=false" -F "deployment_branch_policy[custom_branch_policies]=true"
+```
+
+```powershell
+gh api -X POST repos/gebs2180/app-template/environments/preview/deployment-branch-policies -f name=main -f type=branch
+```
+
+Then store the token. This form asks for the value, so the token never lands in your shell history:
+
+```powershell
+gh secret set CLOUDFLARE_API_TOKEN --env preview --repo gebs2180/app-template
 ```
 
 Then deploy the latest `main` once, by re-running its CI run (a merge does the same):
@@ -401,7 +413,7 @@ gh run list --repo gebs2180/app-template --workflow ci.yml --branch main --limit
 ### When the token expires or leaks
 
 An expired or revoked token fails the first Wrangler step with an authentication error. Create a new token as
-above, store it with the same `gh secret set` command, update the expiry date here and in your calendar, and re-run
+above, store it with the same `gh secret set --env preview` command, update the expiry date here and in your calendar, and re-run
 the last `main` run. Delete the old token in the dashboard. If a token may have leaked, delete it in the dashboard
 first: that stops it at once.
 
@@ -483,7 +495,7 @@ environment is removed the same way, with `--env production` and the `-productio
    secret, then the token itself in the Cloudflare dashboard:
 
    ```powershell
-   gh secret delete CLOUDFLARE_API_TOKEN --repo gebs2180/app-template
+   gh secret delete CLOUDFLARE_API_TOKEN --env preview --repo gebs2180/app-template
    ```
 
    **Delete the Worker (Zach).** Its secrets and its Custom Domain `template.autoshed.app` go with it:

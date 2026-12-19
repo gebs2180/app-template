@@ -108,6 +108,9 @@ jobs:
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       github.repository_owner == 'gebs2180' && !github.event.repository.fork
+    # The token is an environment secret, and the preview environment accepts only main, so a workflow edited on
+    # another branch can't read it (docs/deploy.md, "Preview deploys from CI").
+    environment: preview
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # One preview deploy at a time per repository, and never cancelled halfway: a newer merge waits for the running
