@@ -38,6 +38,9 @@
     "WAITLIST_ENABLED": "true",
     "ACCESS_MODE": "open",
     "CHECKOUT_ENABLED": "true",
+    // "true" shows a site-wide notice that accounts are free early access (preview only, before a launch); pair it
+    // with CHECKOUT_ENABLED "false" and ACCESS_MODE "invite".
+    "EARLY_ACCESS_BANNER": "false",
     // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
     "TURNSTILE_SITE_KEY": "",
     // Reply-To on the app's email and the contact address in the page footer ("" turns both off). Who reads it and
@@ -111,6 +114,9 @@
         "WAITLIST_ENABLED": "true",
         "ACCESS_MODE": "open",
         "CHECKOUT_ENABLED": "true",
+        // "true" shows a site-wide notice that accounts are free early access (preview only, before a launch); pair it
+        // with CHECKOUT_ENABLED "false" and ACCESS_MODE "invite".
+        "EARLY_ACCESS_BANNER": "false",
         // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
         "TURNSTILE_SITE_KEY": "",
         // Reply-To on the app's email and the contact address in the page footer ("" turns both off).
@@ -164,6 +170,9 @@
         "WAITLIST_ENABLED": "true",
         "ACCESS_MODE": "open",
         "CHECKOUT_ENABLED": "true",
+        // "true" shows a site-wide notice that accounts are free early access (preview only, before a launch); pair it
+        // with CHECKOUT_ENABLED "false" and ACCESS_MODE "invite".
+        "EARLY_ACCESS_BANNER": "false",
         // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
         "TURNSTILE_SITE_KEY": "",
         // Reply-To on the app's email and the contact address in the page footer ("" turns both off).

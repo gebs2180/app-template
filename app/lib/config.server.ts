@@ -51,6 +51,11 @@ export interface AppConfig {
   supportEmail: string | undefined;
   /** A notice shown at the top of every page (MAINTENANCE_BANNER). Unset: no banner. */
   maintenanceBanner: string | undefined;
+  /**
+   * The free early-access notice on every page (EARLY_ACCESS_BANNER, "false" by default): accounts are free while the
+   * app is tried out on preview, before any launch.
+   */
+  earlyAccessBanner: boolean;
   /** Sends today (UTC) at which ALERT recipients get one warning email a day (EMAIL_DAILY_ALERT_AT). */
   emailDailyAlertAt: number;
 }
@@ -93,6 +98,7 @@ const envSchema = z.object({
     .undefined({ error: 'PUBLIC_SIGNUP was replaced by ACCESS_MODE ("open", "invite" or "closed"): remove it' })
     .optional(),
   CHECKOUT_ENABLED: z.enum(["true", "false"]).default("true"),
+  EARLY_ACCESS_BANNER: z.enum(["true", "false"]).default("false"),
   ADMIN_EMAILS: optionalString,
   TURNSTILE_SITE_KEY: optionalString,
   TURNSTILE_SECRET_KEY: optionalString,
@@ -250,6 +256,7 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     // The same people: whoever runs /admin gets the alerts.
     alertEmails: owner.adminEmails,
     supportEmail: vars.SUPPORT_EMAIL?.toLowerCase(),
+    earlyAccessBanner: vars.EARLY_ACCESS_BANNER === "true",
     // Cut, never refused: a banner set during an incident must not take every page down with a config error.
     maintenanceBanner:
       vars.MAINTENANCE_BANNER && vars.MAINTENANCE_BANNER.length > MAINTENANCE_BANNER_MAX

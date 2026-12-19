@@ -24,6 +24,7 @@ const TEST_VARS = {
   WAITLIST_ENABLED: "true",
   ACCESS_MODE: "open",
   CHECKOUT_ENABLED: "true",
+  EARLY_ACCESS_BANNER: "false",
   TURNSTILE_SITE_KEY: "",
 };
 

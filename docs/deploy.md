@@ -91,7 +91,8 @@ A new app starts with the landing-page stack on (`WAITLIST_ENABLED` in `wrangler
 waitlist form with Turnstile, page views are counted, and `/admin` shows both to the owner. While the app is only a
 landing page, set `ACCESS_MODE` to `"closed"` and `CHECKOUT_ENABLED` to `"false"` in `env.preview.vars` (and
 `env.production`). A first version that people are invited into uses `ACCESS_MODE` `"invite"` instead: make each
-invite link in `/admin` after step 7a.
+invite link in `/admin` after step 7a. Early access (free, invite-only accounts on preview, not a launch) also sets
+`EARLY_ACCESS_BANNER` to `"true"` in `env.preview.vars` only, so every page says so.
 Stripe and Resend then aren't needed: skip steps 4 and 5 and use the stand-ins under "Without Stripe or Resend" in
 step 6. Do steps 1 to 3, then 3a, 6 (including its two landing-page secrets), 7, 7a and 8.
 
