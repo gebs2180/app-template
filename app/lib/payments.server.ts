@@ -14,6 +14,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import type Stripe from "stripe";
 
 import type { Database } from "../db/client.server";
+import { ownedBy } from "../db/owned.server";
 import {
   paymentRevocation,
   purchase,
@@ -324,17 +325,15 @@ async function warnIfUnmatched(db: Database, event: Stripe.Event, paymentIntentI
 
 /** Whether the user has a paid (not refunded or charged-back) purchase of the product: gate what it unlocks on this. */
 export async function hasPaidPurchase(db: Database, userId: string, productId: string): Promise<boolean> {
-  const row = await db
-    .select({ id: purchase.id })
-    .from(purchase)
-    .where(and(eq(purchase.userId, userId), eq(purchase.productId, productId), eq(purchase.status, "paid")))
+  const row = await ownedBy(db, userId)
+    .select(purchase, { id: purchase.id }, and(eq(purchase.productId, productId), eq(purchase.status, "paid")))
     .get();
   return row !== undefined;
 }
 
 export async function listPurchases(db: Database, userId: string) {
-  return db
-    .select({
+  return ownedBy(db, userId)
+    .select(purchase, {
       id: purchase.id,
       productId: purchase.productId,
       amountTotal: purchase.amountTotal,
@@ -342,21 +341,16 @@ export async function listPurchases(db: Database, userId: string) {
       status: purchase.status,
       createdAt: purchase.createdAt,
     })
-    .from(purchase)
-    .where(eq(purchase.userId, userId))
     .orderBy(desc(purchase.createdAt))
     .limit(20);
 }
 
 export async function findPurchaseForUser(db: Database, userId: string, checkoutSessionId: string) {
-  return db
-    .select({
-      id: purchase.id,
-      status: purchase.status,
-      amountTotal: purchase.amountTotal,
-      currency: purchase.currency,
-    })
-    .from(purchase)
-    .where(and(eq(purchase.id, checkoutSessionId), eq(purchase.userId, userId)))
+  return ownedBy(db, userId)
+    .select(
+      purchase,
+      { id: purchase.id, status: purchase.status, amountTotal: purchase.amountTotal, currency: purchase.currency },
+      eq(purchase.id, checkoutSessionId),
+    )
     .get();
 }

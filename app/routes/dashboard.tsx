@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { Trash2 } from "lucide-react";
 import { data, redirect, useFetcher, useNavigation } from "react-router";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
 import { Field, FieldError, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { ownedBy } from "~/db/owned.server";
 import { note, type PurchaseStatus } from "~/db/schema";
 import { getApp } from "~/lib/app-context.server";
 import { requireUser } from "~/lib/auth.server";
@@ -28,11 +29,10 @@ export function meta(_: Route.MetaArgs) {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { user } = await requireUser(request, context);
   const { db, config } = getApp(context);
+  const mine = ownedBy(db, user.id);
   const [notes, purchases] = await Promise.all([
-    db
-      .select({ id: note.id, body: note.body, createdAt: note.createdAt })
-      .from(note)
-      .where(eq(note.userId, user.id))
+    mine
+      .select(note, { id: note.id, body: note.body, createdAt: note.createdAt })
       .orderBy(desc(note.createdAt))
       .limit(50),
     listPurchases(db, user.id),
@@ -55,6 +55,7 @@ const NoteInput = z.object({
 export async function action({ request, context }: Route.ActionArgs) {
   const { user } = await requireUser(request, context);
   const { db, config } = getApp(context);
+  const mine = ownedBy(db, user.id);
   const form = await request.formData();
 
   switch (form.get("intent")) {
@@ -63,13 +64,13 @@ export async function action({ request, context }: Route.ActionArgs) {
       if (!parsed.success) {
         return data({ intent: "add-note", error: parsed.error.issues[0]?.message ?? "Invalid note." }, { status: 400 });
       }
-      await db.insert(note).values({ userId: user.id, body: parsed.data.body });
+      await mine.insert(note, { body: parsed.data.body });
       return { intent: "add-note", error: null };
     }
     case "delete-note": {
       const id = formText(form, "id");
-      // Scope every write to the signed-in user: the id comes from the client.
-      await db.delete(note).where(and(eq(note.id, id), eq(note.userId, user.id)));
+      // The id comes from the client: ownedBy only ever matches the signed-in user's own rows.
+      await mine.delete(note, eq(note.id, id));
       return { intent: "delete-note", error: null };
     }
     case "checkout": {
