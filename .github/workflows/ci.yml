@@ -1,16 +1,19 @@
 name: CI
 
+# No workflow_dispatch or other trigger: the only deploy (deploy-preview, below) runs on a push to main.
 on:
   pull_request:
   push:
     branches: [main]
 
-# Read-only token: CI never pushes, comments or deploys.
+# Read-only token: CI never pushes or comments. The preview deploy authenticates to Cloudflare with its own token.
 permissions:
   contents: read
 
+# A newer commit on a pull request cancels the older run. Every push to main gets its own group, so a merge never
+# cancels the run before it halfway through a migration or deploy: deploy-preview queues instead (its own group).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 env:
@@ -94,3 +97,125 @@ jobs:
       - name: Show the preview log
         if: failure()
         run: cat preview.log
+
+  # Deploys the preview environment after every other job passes on a push to main (docs/deploy.md, step 8a,
+  # "Preview deploys from CI"; Zach, 2026-12-18). Preview only: the live environment stays a manual step for Zach,
+  # and nothing here can reach it.
+  deploy-preview:
+    name: deploy preview
+    needs: [typecheck, lint, test, build]
+    # Never from a pull request or a fork: only a push to main in one of the owner's own repositories.
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository_owner == 'gebs2180' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # One preview deploy at a time per repository, and never cancelled halfway: a newer merge waits for the running
+    # deploy to finish. GitHub keeps one waiting run per group; a newer one replaces it (the replaced run shows as
+    # cancelled), so the preview ends on the latest main without deploying every commit in between.
+    concurrency:
+      group: deploy-preview-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      # The token is a repository secret that Zach adds (docs/deploy.md). Until then the job passes with a notice.
+      - name: Check for the Cloudflare token
+        id: token
+        env:
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Preview deploy skipped::This repository has no CLOUDFLARE_API_TOKEN secret, so the preview was not deployed. docs/deploy.md, section 'Preview deploys from CI', says how to add one."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # check-deploy.ts (run by deploy:preview) fetches origin/main itself. A private copy of the template needs the
+      # job's GITHUB_TOKEN for that fetch, so it stays in .git/config until the job ends. It is read-only
+      # (permissions: contents: read) and expires with the job; the Cloudflare token is never written to disk.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.present == 'true'
+        with:
+          persist-credentials: true
+
+      # An older run that waited behind a deploy must not migrate or deploy old code: the newer merge's run deploys.
+      # check-deploy.ts refuses the same case later, loudly; this turns the common one into a notice.
+      - name: Check that this commit is still the latest main
+        id: latest
+        if: steps.token.outputs.present == 'true'
+        run: |
+          git fetch --quiet origin main
+          latest="$(git rev-parse FETCH_HEAD)"
+          if [ "$latest" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Preview deploy skipped::main has moved on to ${latest:0:7}; that commit's CI run deploys the preview."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.latest.outputs.current == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.latest.outputs.current == 'true'
+        run: npm ci
+
+      # env.preview.vars.APP_URL from wrangler.jsonc, so copies made by new-app smoke test their own host. Read before
+      # anything changes, so a missing or placeholder URL stops the job first.
+      - name: Read the preview URL
+        id: url
+        if: steps.latest.outputs.current == 'true'
+        run: |
+          url="$(node scripts/preview-url.ts)"
+          echo "Preview URL: $url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # Printed into the log before migrating, so a bad migration can be undone with Time Travel
+      # (docs/ops/runbook.md, "Restore after a bad change"). Read-only.
+      - name: Record the database bookmark
+        if: steps.latest.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler d1 time-travel info DB --env preview --config wrangler.jsonc
+
+      # Migrations first: the new code may need them, and scripts/check-migrations.ts keeps them additive, so the
+      # code still running keeps working against the newer schema.
+      - name: Apply the D1 migrations to preview
+        if: steps.latest.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npm run db:migrate:preview
+
+      # check-deploy.ts first (main, clean, HEAD == origin/main), then the build with CLOUDFLARE_ENV=preview, then
+      # wrangler deploy.
+      - name: Build and deploy the preview Worker
+        if: steps.latest.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npm run deploy:preview
+
+      - name: Smoke test the preview
+        if: steps.latest.outputs.current == 'true'
+        env:
+          PREVIEW_URL: ${{ steps.url.outputs.url }}
+        run: npm run smoke -- "$PREVIEW_URL"
+
+      # The smoke test checks that /healthz answers; this checks that it answers with this commit's build.
+      - name: Check that the preview serves this commit
+        if: steps.latest.outputs.current == 'true'
+        env:
+          PREVIEW_URL: ${{ steps.url.outputs.url }}
+        run: |
+          expected="$(git rev-parse --short HEAD)"
+          for attempt in 1 2 3 4 5 6; do
+            served="$(curl --silent --show-error --max-time 10 "$PREVIEW_URL/healthz" | jq -r '.commit // "unknown"' || true)"
+            if [ "$served" = "$expected" ]; then
+              echo "Preview serves $expected."
+              exit 0
+            fi
+            echo "Preview serves ${served:-nothing}, expected $expected (attempt $attempt)."
+            sleep 10
+          done
+          echo "::error title=Preview serves the wrong commit::/healthz reports ${served:-nothing}, expected $expected."
+          exit 1

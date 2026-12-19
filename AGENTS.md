@@ -49,8 +49,10 @@ On Windows use `npm.cmd` (and `npx.cmd`) from PowerShell.
 | `npm run typegen`                                    | Regenerate `Env` types and route types after editing `wrangler.jsonc` or routes   |
 | `npm run new-app -- <slug> "<Name>" "<description>"` | Rename a fresh copy (see "Start a new app")                                       |
 
-Zach runs anything that changes a server: `db:migrate:preview`, `db:migrate:production`, `deploy:preview`,
-`deploy:production`, `wrangler d1 create`, `wrangler secret put`. Sessions run read-only checks only.
+Zach runs anything that changes a server: `db:migrate:production`, `deploy:production`, `wrangler d1 create`,
+`wrangler secret put`, and the first preview deploy. After that, CI runs `db:migrate:preview`, `deploy:preview` and
+the smoke test on every merge to `main` ([docs/deploy.md](docs/deploy.md), step 8a). Sessions run read-only checks
+only, and never the deploy or migrate scripts.
 
 Before every commit: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` must pass.
 
@@ -72,7 +74,7 @@ app/
 workers/app.ts             Worker entry (Sentry only with a DSN); workers/handler.ts does config checks, context,
                            headers, logging; workers/scheduled.ts runs the Cron Triggers (app/lib/jobs.server.ts)
 migrations/                SQL migrations (generated; review before applying)
-scripts/                   setup-local, seed, smoke, check-deploy, new-app, create-admin, check-banned-terms (Node,
+scripts/                   setup-local, seed, smoke, check-deploy, preview-url, new-app, create-admin, check-banned-terms (Node,
                            type stripping); scripts/lib/admin-sql.ts is create-admin's SQL, also tested in workerd
 test/workers/              Tests that run in workerd with a real local D1
 test/node/                 Tests for scripts and repository checks (design tokens)
@@ -214,6 +216,12 @@ environment), all `"true"` by default and validated by `parseConfig`:
   failed cron runs; a daily email counter (`email_send_count`) that warns at `EMAIL_DAILY_ALERT_AT`; a daily summary
   from the cron. No personal data or error messages in them. Send user mail through `getMailer`
   (`app/lib/mailer.server.ts`) so it is counted. A new job step gets a label and hint in `alerts.server.ts`.
+- CI deploys the preview: the `deploy preview` job in `.github/workflows/ci.yml` runs after the four checks pass on a
+  push to `main` (never a pull request or a fork, and nothing that reaches production), with the repository secret
+  `CLOUDFLARE_API_TOKEN`. Without the secret it passes with a notice. It migrates, deploys through `check-deploy.ts`,
+  smoke tests `env.preview.vars.APP_URL` and checks `/healthz`'s commit; deploys queue, never cancel. The token
+  reaches only the Wrangler steps. `test/node/ci-workflow.test.ts` holds these properties. Zach still deploys
+  production. See [docs/deploy.md](docs/deploy.md), step 8a.
 - CI's lint job runs `node scripts/check-migrations.ts`: a migration that drops, renames, or adds a `NOT NULL` column
   without a default fails unless it carries a `-- migration-guard: <why it is safe>` line, because a rollback keeps
   the newer schema.
@@ -263,7 +271,11 @@ environment), all `"true"` by default and validated by `parseConfig`:
   with `npm run deploy:preview` or `npm run deploy:production`.
 - The deploy scripts refuse anything but a clean `main` that matches `origin/main` (`scripts/check-deploy.ts`): a
   deploy from a stale checkout once left a merged fix off the preview. Check `/healthz`'s `commit` after a deploy.
-- `wrangler d1 migrations apply` for preview or production changes a server: Zach runs it.
+- `wrangler d1 migrations apply` for preview or production changes a server: Zach runs it for production, CI for
+  preview after each merge. Sessions never run either.
+- A merge to `main` deploys the preview once the repository has `CLOUDFLARE_API_TOKEN`: a migration merges and goes
+  live together, so keep migrations additive. A red `deploy preview` job means the preview may be half-updated: read
+  its log (docs/deploy.md, step 8a).
 - Stripe's package prints sourcemap warnings under Vite; `vitest.config.ts` filters them.
 
 ## Start a new app
@@ -323,6 +335,10 @@ environment), all `"true"` by default and validated by `parseConfig`:
   Sentry account and the support promise are Zach's (queue G2, G3). (Session, 2026-12-15)
 - Held majors: TypeScript 7 until typescript-eslint supports it, ESLint 10 until eslint-plugin-jsx-a11y does, and
   `@types/node` follows the Node runtime major (24). (Zach, 2026-12-04)
+- CI deploys the preview after every merge to `main`, with one long-lived Cloudflare API token per app repository
+  (Workers Scripts and D1 Edit on the lab account, Workers Routes Edit on `autoshed.app`) as a GitHub Actions secret
+  that Zach creates and stores; production stays manual. Autonomy `docs/decisions.md`, "Fewer manual steps for Zach
+  until the builder agent runs", PR #149, item 2. (Zach, 2026-12-18)
 - Claude Code deny rules in `.claude/settings.json` for anything that can't be undone, and a `REVIEW.md` for
   `/code-review`, from Anthropic's post "Rethinking Claude Code best practices" (2026-12-16). (Zach, 2026-12-17) Beyond
   the autonomy repo's set, the rules also deny `wrangler d1 export --remote` (it copies customers' data to disk) and
