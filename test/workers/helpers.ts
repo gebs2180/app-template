@@ -59,8 +59,11 @@ export async function thrownBy(run: () => unknown): Promise<unknown> {
   throw new Error("Expected the call to throw");
 }
 
-/** Creates a user with a confirmed email address and signs them in. Returns the id and a Cookie header value. */
-export async function createSignedInUser(email: string, name = "Test User"): Promise<{ id: string; cookie: string }> {
+/** Creates a user with a confirmed email address and signs them in. Returns the id, a Cookie header value and the password. */
+export async function createSignedInUser(
+  email: string,
+  name = "Test User",
+): Promise<{ id: string; cookie: string; password: string }> {
   const { app } = createAppContext();
   const auth = getAuth(app);
   const password = `test-password-${crypto.randomUUID()}`;
@@ -74,5 +77,5 @@ export async function createSignedInUser(email: string, name = "Test User"): Pro
     .join("; ");
   const row = await app.db.select({ id: user.id }).from(user).where(eq(user.email, email)).get();
   if (!row) throw new Error("User was not created");
-  return { id: row.id, cookie };
+  return { id: row.id, cookie, password };
 }

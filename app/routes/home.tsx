@@ -213,7 +213,9 @@ function PrivacyNote() {
           <a className="font-medium text-primary underline underline-offset-4" href={`mailto:${PRIVACY_EMAIL}`}>
             {PRIVACY_EMAIL}
           </a>{" "}
-          from the address you signed up with to see or delete what we hold.
+          from the address you signed up with to see or delete what we hold. If you have an account, you can download or
+          delete everything from your account page, and deleting it removes the waitlist entry with the same address
+          too.
         </p>
       </div>
     </section>

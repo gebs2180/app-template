@@ -7,9 +7,11 @@
  */
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 
 import type { Database } from "../db/client.server";
 import * as schema from "../db/schema";
+import { deleteAccountLeftovers } from "./account.server";
 import type { AppConfig } from "./config.server";
 import { passwordResetEmail, verificationEmail } from "./emails";
 import type { Mailer } from "./email.server";
@@ -62,6 +64,31 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
           mailer.send({ to: user.email, ...passwordResetEmail({ appName, url }) }),
         ),
     },
+    user: {
+      // The account page's "Delete my account" (app/routes/account.tsx). The user row's foreign keys delete or
+      // unlink every user-owned row; beforeDelete removes what refers to them without one, first, so a failure
+      // there stops the deletion and a retry does both.
+      deleteUser: {
+        enabled: true,
+        beforeDelete: async (deleted) => {
+          await deleteAccountLeftovers(db, deleted);
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware((ctx) => {
+        // Better Auth deletes an account on a "fresh" session alone (signed in within a day). Ask for the password
+        // every time instead: a session left open on a shared computer mustn't be enough.
+        if (ctx.path === "/delete-user") {
+          const body: unknown = ctx.body;
+          const password = typeof body === "object" && body !== null && "password" in body ? body.password : undefined;
+          if (typeof password !== "string" || password.length === 0) {
+            throw new APIError("BAD_REQUEST", { code: "PASSWORD_REQUIRED", message: "Enter your password." });
+          }
+        }
+        return Promise.resolve();
+      }),
+    },
     emailVerification: {
       sendOnSignUp: true,
       // An unverified user who tries to sign in gets a fresh link (the old one may have expired).
@@ -82,6 +109,8 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
         "/sign-up/email": { window: 60, max: 5 },
         "/request-password-reset": { window: 60, max: 3 },
         "/send-verification-email": { window: 60, max: 3 },
+        // Each attempt checks a password.
+        "/delete-user": { window: 60, max: 5 },
       },
     },
     advanced: {

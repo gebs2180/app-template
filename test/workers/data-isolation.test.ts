@@ -6,7 +6,8 @@
  *   below, or this test fails. Better Auth's own tables are the only exceptions (AUTH_TABLES).
  * - Through `ownedBy`, user B can't read, update or delete user A's rows, and can't plant or move rows into A's
  *   account.
- * - Through the routes, B can't see or change A's rows (each table's `routes` check).
+ * - Through the routes, B can't see or change A's rows (each table's `routes` check), and A's rows are in A's
+ *   account export, not B's.
  * - No route queries a user-owned table with `db` directly: routes go through `ownedBy`.
  *
  * Adding a user-owned table: add it to USER_OWNED_TABLES, then give it an entry here with a sample row, a change
@@ -19,6 +20,7 @@ import { describe, expect, it } from "vitest";
 import { ownedBy, USER_OWNED_TABLES, type OwnedTable, type UserOwnedTableName } from "~/db/owned.server";
 import * as schema from "~/db/schema";
 import { user } from "~/db/schema";
+import * as exportCsv from "~/routes/account.export-csv";
 import * as checkoutSuccess from "~/routes/checkout-success";
 import * as dashboard from "~/routes/dashboard";
 
@@ -222,6 +224,12 @@ describe("data isolation", () => {
 
       await spec.routes({ alice, bob, rowId });
       expect(await readRow(table, rowId)).toEqual(before);
+
+      // The account export covers every user-owned table: A's row is in A's file, not B's.
+      const exportOf = async (cookie: string) =>
+        (await exportCsv.loader(routeArgs(get("/account/export.csv", cookie), createAppContext().context))).text();
+      expect(await exportOf(bob.cookie)).not.toContain(rowId);
+      expect(await exportOf(alice.cookie)).toContain(rowId);
     });
   });
 });
