@@ -13,7 +13,7 @@ import {
   useRouteLoaderData,
 } from "react-router";
 
-import { MaintenanceBanner, SupportLink } from "~/components/site-notices";
+import { EarlyAccessBanner, MaintenanceBanner, SupportLink } from "~/components/site-notices";
 import { Button } from "~/components/ui/button";
 import { isAdmin } from "~/lib/admin.server";
 import { getApp } from "~/lib/app-context.server";
@@ -41,6 +41,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     waitlist: config.features.waitlist,
     supportEmail: config.supportEmail ?? null,
     maintenanceBanner: config.maintenanceBanner ?? null,
+    earlyAccess: config.earlyAccessBanner,
   };
 }
 
@@ -64,6 +65,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </a>
         <div className="flex min-h-dvh flex-col">
           <MaintenanceBanner message={data?.maintenanceBanner} />
+          <EarlyAccessBanner on={data?.earlyAccess} />
           <SiteHeader />
           <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 focus:outline-none sm:px-6">
             {children}

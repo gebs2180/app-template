@@ -3,6 +3,7 @@
  * the waitlist while the waitlist is on.
  */
 import { eq } from "drizzle-orm";
+import { useState } from "react";
 import { data, Form, useNavigation } from "react-router";
 import { z } from "zod";
 
@@ -256,13 +257,16 @@ function Invites({
 
       {created?.link ? (
         <FormAlert tone="success" title={`Invite link for ${created.label ?? "your invite"}`}>
-          <Input
-            aria-label="Invite link"
-            readOnly
-            value={created.link}
-            className="mt-2 font-mono text-sm"
-            onFocus={(event) => event.currentTarget.select()}
-          />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Input
+              aria-label="Invite link"
+              readOnly
+              value={created.link}
+              className="min-w-0 flex-1 font-mono text-sm"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <CopyButton text={created.link} />
+          </div>
         </FormAlert>
       ) : null}
 
@@ -478,6 +482,36 @@ function Waitlist({
           <p className="text-sm text-muted-foreground">Showing the newest {rows.length}. The CSV has every row.</p>
         ) : null}
       </section>
+    </>
+  );
+}
+
+/** Copies the invite link, for pasting into an outreach follow-up. The field beside it can be selected by hand too. */
+function CopyButton({ text }: { text: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => {
+          // Only in a secure context (https or localhost); otherwise say so, and the field can be copied by hand.
+          if (typeof navigator.clipboard?.writeText !== "function") return setState("failed");
+          navigator.clipboard.writeText(text).then(
+            () => setState("copied"),
+            () => setState("failed"),
+          );
+        }}
+      >
+        {state === "copied" ? "Copied" : "Copy link"}
+      </Button>
+      <span role="status" className="sr-only">
+        {state === "copied"
+          ? "Invite link copied."
+          : state === "failed"
+            ? "Couldn't copy: select the link and copy it."
+            : ""}
+      </span>
     </>
   );
 }

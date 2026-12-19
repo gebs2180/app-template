@@ -195,7 +195,7 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 ## Landing-page stack
 
 A new app starts as a landing page that tests demand, or as a small first version that people are invited into.
-Three switches in `wrangler.jsonc` `vars` (every environment), validated by `parseConfig`:
+Four switches in `wrangler.jsonc` `vars` (every environment), validated by `parseConfig`:
 
 - `WAITLIST_ENABLED` (`"true"` by default): the stack. The home page (`app/routes/home.tsx`) shows a waitlist form saved by
   `app/lib/waitlist.server.ts` (honeypot, validation, D1 rate limits per network and overall in
@@ -215,6 +215,14 @@ Three switches in `wrangler.jsonc` `vars` (every environment), validated by `par
   `afterEmailVerification`). A landing page uses `"closed"`, a first version `"invite"`.
 - `CHECKOUT_ENABLED` (`"true"` by default): off, the dashboard hides and refuses checkout. A landing page and a
   first version turn it off.
+- `EARLY_ACCESS_BANNER` (`"false"` by default): on, every page carries a quiet notice that accounts are free early
+  access (`EarlyAccessBanner`, `app/components/site-notices.tsx`, under the maintenance banner). Early access means
+  free, invite-only accounts on preview: `ACCESS_MODE` `"invite"`, `CHECKOUT_ENABLED` `"false"` and the banner on,
+  in `env.preview` only. It isn't
+  a launch (Zach, 2026-12-18, autonomy PR #155).
+- Invite codes stay out of logs and `Referer` headers: request logs and Sentry carry the path only, never the query
+  string, and `/sign-up` sends `<meta name="referrer" content="no-referrer">`. `/admin` shows each new link once, with
+  a copy button (only the hash is stored). `test/workers/early-access.test.tsx` holds both.
 - `/admin`: `requireAdmin` (`app/lib/admin.server.ts`) in every loader AND action: signed in with a confirmed
   address listed in `ADMIN_EMAILS`; anyone else gets 404. It always shows usage counts (`usageCounts`, `app/lib/usage.server.ts`), the invites
   while sign-up is by invite, and the waitlist while the stack is on. Deployed, `ADMIN_EMAILS` is required while the

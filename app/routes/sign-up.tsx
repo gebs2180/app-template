@@ -19,7 +19,13 @@ import { site } from "~/lib/site";
 import type { Route } from "./+types/sign-up";
 
 export function meta(_: Route.MetaArgs) {
-  return [{ title: `Create an account · ${site.name}` }];
+  return [
+    { title: `Create an account · ${site.name}` },
+    // An invite link carries its code in the URL (?invite=): send no Referer from this page at all, so the code can't
+    // reach another site, or a log, through a link, a script or an image (the site-wide policy still sends the full
+    // URL to this origin).
+    { name: "referrer", content: "no-referrer" },
+  ];
 }
 
 /**
