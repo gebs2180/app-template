@@ -112,16 +112,15 @@ describe("the landing-page stack's settings", () => {
     expect(config.adminEmails).toEqual(["owner@example.test"]);
   });
 
-  it("aren't needed, or read, while it is off", () => {
-    const config = parseConfig({
-      ...deployed,
-      WAITLIST_ENABLED: "false",
-      ADMIN_EMAILS: "not an address",
-      TURNSTILE_SITE_KEY: "only-the-site-key",
-    });
+  it("aren't needed while it is off, and Turnstile isn't read", () => {
+    const config = parseConfig({ ...deployed, WAITLIST_ENABLED: "false", TURNSTILE_SITE_KEY: "only-the-site-key" });
     expect(config.features.waitlist).toBe(false);
     expect(config.adminEmails).toEqual([]);
     expect(config.turnstile).toBeUndefined();
+    // ADMIN_EMAILS still names the owner (usage counts in /admin, alerts) when it's set, so it must be addresses.
+    expect(() => parseConfig({ ...deployed, WAITLIST_ENABLED: "false", ADMIN_EMAILS: "not an address" })).toThrow(
+      /ADMIN_EMAILS/,
+    );
   });
 
   it("refuse half a Turnstile setup", () => {

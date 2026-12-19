@@ -50,8 +50,8 @@ export default function Account({ loaderData }: Route.ComponentProps) {
               </h2>
             </CardTitle>
             <CardDescription>
-              One spreadsheet file (CSV) with everything {site.name} stores about you: your account, your sign-ins and
-              every row you&apos;ve added.
+              One spreadsheet file (CSV) with everything {site.name} stores about you: your account, your sign-ins,
+              every row you&apos;ve added, and how many days you&apos;ve used it and the last one (not what you did).
             </CardDescription>
           </CardHeader>
           <CardContent>

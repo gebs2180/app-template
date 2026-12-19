@@ -91,8 +91,8 @@ describe("ACCESS_MODE configuration", () => {
     const config = parseConfig({ ...deployed, ACCESS_MODE: "invite", ADMIN_EMAILS: "owner@example.test" });
     expect(config.adminEmails).toEqual(["owner@example.test"]);
     expect(config.turnstile).toBeUndefined();
-    // Open or closed with the waitlist off: /admin is closed, so nothing is read.
-    expect(parseConfig({ ...deployed, ACCESS_MODE: "open", ADMIN_EMAILS: "not an address" }).adminEmails).toEqual([]);
+    // Open or closed with the waitlist off: the owner has nothing to do in /admin, so ADMIN_EMAILS may stay empty.
+    expect(parseConfig({ ...deployed, ACCESS_MODE: "open" }).adminEmails).toEqual([]);
   });
 });
 

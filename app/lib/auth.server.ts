@@ -8,6 +8,7 @@
 import { waitUntil } from "cloudflare:workers";
 import { redirect, type RouterContextProvider } from "react-router";
 
+import { noteActiveDay } from "./activity.server";
 import { getApp, type AppContext } from "./app-context.server";
 import { createAuth, type Auth } from "./auth-config.server";
 import type { AppConfig } from "./config.server";
@@ -36,7 +37,10 @@ type SessionResult = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>
 export type SessionUser = SessionResult["user"];
 export type Session = SessionResult["session"];
 
-/** The signed-in user and session, or null. Forwards any refreshed session cookie to the response. */
+/**
+ * The signed-in user and session, or null. Forwards any refreshed session cookie to the response, and counts the day
+ * as one of the user's active days (activity.server.ts).
+ */
 export async function getOptionalUser(
   request: Request,
   context: Readonly<RouterContextProvider>,
@@ -47,6 +51,7 @@ export async function getOptionalUser(
     returnHeaders: true,
   });
   for (const cookie of headers.getSetCookie()) app.responseHeaders.append("Set-Cookie", cookie);
+  if (response) noteActiveDay(app, response.user.id);
   return response;
 }
 

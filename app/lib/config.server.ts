@@ -38,10 +38,7 @@ export interface AppConfig {
    * checkout off; a first version opens by invite and turns the waitlist off.
    */
   features: { waitlist: boolean; access: AccessMode; checkout: boolean };
-  /**
-   * Lowercase email addresses that may open /admin. Empty means nobody; always empty while /admin is closed (see
-   * `adminPagesOn`).
-   */
+  /** Lowercase email addresses that may open /admin (ADMIN_EMAILS). Empty means nobody. */
   adminEmails: readonly string[];
   /** Unset with the waitlist off, or locally without keys: the waitlist then relies on its honeypot and rate limits. */
   turnstile: TurnstileConfig | undefined;
@@ -232,15 +229,7 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     access: vars.ACCESS_MODE,
     checkout: vars.CHECKOUT_ENABLED === "true",
   };
-  const landing = adminPagesOn(features) ? parseLandingSettings(vars, features, deployed, problems) : undefined;
-  // Alerts go to ADMIN_EMAILS even with the waitlist off (when /admin is closed): keep the secret set for them. With
-  // the waitlist off the setting isn't validated (an app may not need it), so entries that aren't addresses are skipped.
-  const alertEmails =
-    landing?.adminEmails ??
-    (vars.ADMIN_EMAILS ?? "")
-      .split(",")
-      .map((email) => email.trim().toLowerCase())
-      .filter((email) => /^[^\s@]+@[^\s@]+$/.test(email));
+  const owner = parseOwnerSettings(vars, features, deployed, problems);
 
   if (vars.SUPPORT_EMAIL && !EMAIL_PATTERN.test(vars.SUPPORT_EMAIL)) {
     problems.push("SUPPORT_EMAIL must be one email address, e.g. support@example.com");
@@ -256,9 +245,10 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     resendApiKey: vars.RESEND_API_KEY,
     stripe,
     features,
-    adminEmails: landing?.adminEmails ?? [],
-    turnstile: landing?.turnstile,
-    alertEmails,
+    adminEmails: owner.adminEmails,
+    turnstile: owner.turnstile,
+    // The same people: whoever runs /admin gets the alerts.
+    alertEmails: owner.adminEmails,
     supportEmail: vars.SUPPORT_EMAIL?.toLowerCase(),
     // Cut, never refused: a banner set during an incident must not take every page down with a config error.
     maintenanceBanner:
@@ -270,18 +260,11 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
 }
 
 /**
- * Whether the owner-only /admin exists: while the landing-page stack is on (the waitlist and page views) or sign-up
- * is by invite (the owner makes the codes there).
+ * The owner's settings. ADMIN_EMAILS (who may open /admin and gets alerts) is read always; deployed, it is required
+ * while the waitlist is on or sign-up is by invite, since the owner then has work to do in /admin. The Turnstile keys
+ * are read only while the waitlist is on, and are required deployed. Locally all may stay empty.
  */
-export function adminPagesOn(features: AppConfig["features"]): boolean {
-  return features.waitlist || features.access === "invite";
-}
-
-/**
- * The owner's settings, read only while /admin exists (`adminPagesOn`): ADMIN_EMAILS, and the Turnstile keys while
- * the waitlist is on. Deployed, they are required; locally they may stay empty.
- */
-function parseLandingSettings(
+function parseOwnerSettings(
   vars: z.infer<typeof envSchema>,
   features: AppConfig["features"],
   deployed: boolean,
@@ -289,7 +272,8 @@ function parseLandingSettings(
 ): { adminEmails: string[]; turnstile: TurnstileConfig | undefined } {
   const before = problems.length;
   const adminEmails = parseEmailList(vars.ADMIN_EMAILS, "ADMIN_EMAILS", problems);
-  if (problems.length === before && deployed && adminEmails.length === 0) {
+  const ownerNeeded = features.waitlist || features.access === "invite";
+  if (problems.length === before && deployed && ownerNeeded && adminEmails.length === 0) {
     problems.push(
       'ADMIN_EMAILS is required while WAITLIST_ENABLED is "true" or ACCESS_MODE is "invite" (the owner signs in to /admin)',
     );

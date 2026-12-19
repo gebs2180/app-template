@@ -29,16 +29,19 @@ describe("admin access", () => {
     expect(await app.db.select().from(waitlist).where(eq(waitlist.id, "keep"))).toHaveLength(1);
   });
 
-  it("doesn't exist while the landing-page stack is off and sign-up isn't by invite, even for the owner", async () => {
+  it("shows only usage counts while the landing-page stack is off and sign-up isn't by invite", async () => {
     const { cookie } = await owner;
     const { context } = createAppContext(testEnv({ WAITLIST_ENABLED: "false" }));
-    for (const run of [
-      () => admin.loader(routeArgs(get("/admin", cookie), context)),
-      () => admin.action(routeArgs(post("/admin", { intent: "delete", id: "x" }, cookie), context)),
-      () => csv.loader(routeArgs(get("/admin/waitlist.csv", cookie), context)),
-    ]) {
-      expect(await thrownBy(run)).toMatchObject({ init: { status: 404 } });
-    }
+    const page = await admin.loader(routeArgs(get("/admin", cookie), context));
+    expect(page.usage.accounts).toBeGreaterThan(0);
+    expect(page.waitlist).toBeNull();
+    expect(page.invites).toBeNull();
+    expect(await admin.action(routeArgs(post("/admin", { intent: "delete", id: "x" }, cookie), context))).toMatchObject(
+      { init: { status: 404 } },
+    );
+    expect(await thrownBy(() => csv.loader(routeArgs(get("/admin/waitlist.csv", cookie), context)))).toMatchObject({
+      init: { status: 404 },
+    });
   });
 
   it("shows the owner views, signups and rows by source", async () => {
