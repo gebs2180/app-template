@@ -254,8 +254,9 @@ It then builds with `CLOUDFLARE_ENV=preview` and runs `wrangler deploy`. The fir
 Domain `template.autoshed.app` (DNS record and certificate), which can take a minute or two. The output ends with
 the version id and `template.autoshed.app (custom domain)`.
 
-Every later deploy: pull `main`, run step 3 if `migrations/` changed (noting the bookmark first once the app holds
-anyone's records), then this step and the smoke test.
+Every later deploy: once the repository has its Cloudflare token, CI does it on every merge (step 8a). By hand:
+pull `main`, run step 3 if `migrations/` changed (noting the bookmark first once the app holds anyone's records),
+then this step and the smoke test.
 
 The first deploy of a host also adds it to the lab's health check: a session adds the host to
 `scripts/live-hosts.json` in `gebs2180/autonomy` by PR, so a failure reaches Zach.
@@ -305,6 +306,96 @@ And if Stripe and Resend have real keys (with `PUBLIC_SIGNUP` and `CHECKOUT_ENAB
 Before a landing page goes out: replace the template copy on the home page (`app/routes/home.tsx`, the question in
 `app/lib/waitlist.ts` and the traffic sources in `app/lib/traffic.ts`), and make sure `privacy@autoshed.app`
 receives mail, because the privacy note sends deletion requests there.
+
+## 8a. Preview deploys from CI
+
+After the first deploy, GitHub Actions redeploys the preview on every merge, so steps 3, 7 and 8 no longer need
+running by hand. (Zach, 2026-12-18: autonomy `docs/decisions.md`, "Fewer manual steps for Zach until the builder
+agent runs", PR #149, item 2.)
+
+### What runs, and when
+
+The `deploy preview` job in `.github/workflows/ci.yml` runs after `typecheck`, `lint`, `test` and `build` all pass
+for a push to `main` in a `gebs2180` repository. Never for a pull request, a fork or by hand. In order:
+
+1. Skips, with a notice and a green check, when the repository has no `CLOUDFLARE_API_TOKEN` secret. GitHub also
+   withholds secrets from a run whose actor is Dependabot, so such a run skips the same way: the next merge deploys.
+2. Skips, with a notice, when `main` has already moved past this commit: the newer commit's run deploys instead.
+3. Reads the preview URL from `wrangler.jsonc` (`env.preview.vars.APP_URL`, through `scripts/preview-url.ts`).
+4. Prints the database's Time Travel bookmark into the log (the "before" point for a restore).
+5. `npm run db:migrate:preview` (step 3), then `npm run deploy:preview` (step 7, with its `check-deploy.ts` check),
+   then `npm run smoke` against the preview URL (step 8), then checks that `/healthz` reports this commit.
+
+Any failure turns the run red. Deploys never run two at a time and are never cancelled halfway: a newer merge waits
+for the running deploy. Only one run waits at a time, and a newer one replaces it (the replaced run shows as
+cancelled), so the preview ends on the latest `main` without deploying every commit in between. An older commit
+that has been overtaken skips even when the newer one then fails CI: the preview then stays where it was until the
+next green merge.
+
+**Production stays manual.** Nothing in CI can reach `env.production`: Zach runs `db:migrate:production` and
+`deploy:production` himself, as before.
+
+### The Cloudflare API token (Zach)
+
+Cloudflare offers GitHub Actions no keyless sign-in, so each app repository holds one long-lived API token, as a
+GitHub Actions secret. In the Cloudflare dashboard, open the lab account and create an **Account API token**
+(Manage Account > Account API Tokens > Create Token > Custom token), so it doesn't depend on a user. Name it
+`app-template preview deploy (GitHub Actions)` and give it exactly:
+
+| Permission                               | Resources                     | Why                                                                                                                                                                                                                             |
+| ---------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account · **Workers Scripts** · **Edit** | The lab account only          | `wrangler deploy`: upload the Worker, its cron trigger and settings, and check `secrets.required`                                                                                                                               |
+| Account · **D1** · **Edit**              | The lab account only          | `wrangler d1 migrations apply --remote`, and reading the Time Travel bookmark                                                                                                                                                   |
+| Zone · **Workers Routes** · **Edit**     | Specific zone: `autoshed.app` | `wrangler deploy` reads and updates the Worker's Custom Domain `template.autoshed.app`. Not in Cloudflare's docs for this case: a Wrangler bug report (workers-sdk #16436) shows those calls refused with Workers Scripts alone |
+
+Nothing else: no DNS, no user permissions, no client IP filter (GitHub's runners have no fixed addresses). The
+Custom Domain's DNS record already exists from the first deploy (step 7), which Zach runs by hand. If the first run
+still fails with `Authentication error [code: 10000]`, add **Zone · Zone · Read** on `autoshed.app` (Wrangler looks
+up the zone of a route), and record here which permission it needed.
+
+Know what it can reach: Cloudflare can't limit Workers Scripts or D1 to one Worker or database, so the token can
+edit every Worker and database on the lab account, production included. That is why it lives only as a GitHub
+secret, reaches only the three Wrangler steps of the deploy job, and expires.
+
+**TTL: 90 days.** Set the token's end date 90 days out, then record it here and put a reminder in your calendar a
+week before:
+
+- Token expires: _not created yet_
+
+Store it in the repository. This form asks for the value, so the token never lands in your shell history:
+
+```powershell
+gh secret set CLOUDFLARE_API_TOKEN --repo gebs2180/app-template
+```
+
+Then deploy the latest `main` once, by re-running its CI run (a merge does the same):
+
+```powershell
+gh run rerun (gh run list --repo gebs2180/app-template --workflow ci.yml --branch main --event push --limit 1 --json databaseId --jq '.[0].databaseId') --repo gebs2180/app-template
+```
+
+### Seeing a skipped or failed run
+
+Open https://github.com/gebs2180/app-template/actions/workflows/ci.yml?query=branch%3Amain and the run's
+`deploy preview` job. A skipped deploy shows a notice saying why, at the top of the run's summary. A failed one
+names the step: read its log, and for the Worker itself the live logs (step 9). Or from PowerShell:
+
+```powershell
+gh run list --repo gebs2180/app-template --workflow ci.yml --branch main --limit 5
+```
+
+- **Smoke test or `/healthz` failed after a deploy**: the new version is live. Roll back (step 10) if it's broken.
+- **Migrations failed**: the code wasn't deployed. Read the error; to undo a migration that half-applied, restore
+  to the bookmark the run printed ([runbook](ops/runbook.md#restore-after-a-bad-change)).
+- **`check-deploy` refused** ("HEAD is ... but origin/main is ..."): a newer merge landed during the run. Its own
+  run deploys; nothing to do.
+
+### When the token expires or leaks
+
+An expired or revoked token fails the first Wrangler step with an authentication error. Create a new token as
+above, store it with the same `gh secret set` command, update the expiry date here and in your calendar, and re-run
+the last `main` run. Delete the old token in the dashboard. If a token may have leaked, delete it in the dashboard
+first: that stops it at once.
 
 ## 9. Live logs (anyone signed in)
 
@@ -380,7 +471,14 @@ environment is removed the same way, with `--env production` and the `-productio
    npx.cmd wrangler d1 export app-template-preview --remote --config wrangler.jsonc --env preview --output "$HOME\app-template-preview.sql"
    ```
 
-2. **Delete the Worker (Zach).** Its secrets and its Custom Domain `template.autoshed.app` go with it:
+2. **Stop the CI deploys (Zach)**, or the next merge redeploys the Worker (step 8a). Delete the repository's
+   secret, then the token itself in the Cloudflare dashboard:
+
+   ```powershell
+   gh secret delete CLOUDFLARE_API_TOKEN --repo gebs2180/app-template
+   ```
+
+   **Delete the Worker (Zach).** Its secrets and its Custom Domain `template.autoshed.app` go with it:
 
    ```powershell
    npx.cmd wrangler delete --config wrangler.jsonc --env preview
