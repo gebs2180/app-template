@@ -11,6 +11,7 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "~/lib/auth-config.serv
 import { getApp } from "~/lib/app-context.server";
 import { authErrorMessage, getAuthClient } from "~/lib/auth-client";
 import { getOptionalUser } from "~/lib/auth.server";
+import { INVITE_FIELD, INVITE_PARAM, InviteCode } from "~/lib/invites";
 import { formText } from "~/lib/forms";
 import { safeRedirectPath, verifyEmailCallbackURL, withRedirectTo } from "~/lib/redirects";
 import { site } from "~/lib/site";
@@ -21,20 +22,28 @@ export function meta(_: Route.MetaArgs) {
   return [{ title: `Create an account · ${site.name}` }];
 }
 
+/**
+ * ACCESS_MODE "open": anyone signs up. "invite": the form asks for an invite code, filled in from the invite link
+ * (?invite=); Better Auth checks and uses it (auth-config.server.ts), so this page's check is only a convenience.
+ * "closed": the page and the API answer as if sign-up didn't exist.
+ */
 export async function loader({ request, context }: Route.LoaderArgs) {
-  if (!getApp(context).config.features.publicSignup) {
+  const { access } = getApp(context).config.features;
+  if (access === "closed") {
     throw data(null, { status: 404 });
   }
-  const redirectTo = safeRedirectPath(new URL(request.url).searchParams.get("redirectTo"));
+  const url = new URL(request.url);
+  const redirectTo = safeRedirectPath(url.searchParams.get("redirectTo"));
   if (await getOptionalUser(request, context)) throw redirect(redirectTo);
-  return { redirectTo, minPasswordLength: MIN_PASSWORD_LENGTH, maxPasswordLength: MAX_PASSWORD_LENGTH };
+  const invite = access === "invite" ? InviteCode.catch("").parse(url.searchParams.get(INVITE_PARAM) ?? "") : null;
+  return { redirectTo, invite, minPasswordLength: MIN_PASSWORD_LENGTH, maxPasswordLength: MAX_PASSWORD_LENGTH };
 }
 
 type State =
   { status: "idle" | "submitting" } | { status: "error"; message: string } | { status: "sent"; email: string };
 
 export default function SignUp({ loaderData }: Route.ComponentProps) {
-  const { redirectTo, minPasswordLength, maxPasswordLength } = loaderData;
+  const { redirectTo, invite, minPasswordLength, maxPasswordLength } = loaderData;
   const [state, setState] = useState<State>({ status: "idle" });
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -47,6 +56,8 @@ export default function SignUp({ loaderData }: Route.ComponentProps) {
       email,
       password: formText(form, "password"),
       callbackURL: verifyEmailCallbackURL(redirectTo),
+      // Read by Better Auth's hooks in invite mode (auth-config.server.ts); ignored otherwise.
+      ...(invite !== null ? { [INVITE_FIELD]: formText(form, INVITE_FIELD).trim() } : {}),
     });
     if (error) {
       setState({ status: "error", message: authErrorMessage(error) });
@@ -63,7 +74,11 @@ export default function SignUp({ loaderData }: Route.ComponentProps) {
   return (
     <AuthLayout
       title="Create an account"
-      description={`Sign up for ${site.name} with your email address.`}
+      description={
+        invite !== null
+          ? `${site.name} is open by invite. Sign up with your email address and your invite code.`
+          : `Sign up for ${site.name} with your email address.`
+      }
       footer={
         <p>
           Already have an account? <TextLink to={withRedirectTo("/sign-in", redirectTo)}>Sign in</TextLink>
@@ -78,6 +93,22 @@ export default function SignUp({ loaderData }: Route.ComponentProps) {
           </FormAlert>
         ) : null}
         <FieldGroup>
+          {invite !== null ? (
+            <Field>
+              <FieldLabel htmlFor="invite-code">Invite code</FieldLabel>
+              <Input
+                id="invite-code"
+                name={INVITE_FIELD}
+                defaultValue={invite}
+                required
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-describedby="invite-hint"
+              />
+              <FieldDescription id="invite-hint">It&apos;s in the link you were sent.</FieldDescription>
+            </Field>
+          ) : null}
           <Field>
             <FieldLabel htmlFor="name">Name</FieldLabel>
             <Input id="name" name="name" autoComplete="name" required maxLength={100} />

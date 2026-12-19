@@ -1,4 +1,4 @@
-/** Page-view counting, and the switches: the landing-page stack, public sign-up and checkout. */
+/** Page-view counting, and the switches: the landing-page stack, closed sign-up and checkout. */
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
@@ -84,7 +84,7 @@ describe("defaults", () => {
       EMAIL_FROM: "App <onboarding@resend.dev>",
       BETTER_AUTH_SECRET: "a".repeat(32),
     });
-    expect(config.features).toEqual({ waitlist: true, publicSignup: true, checkout: true });
+    expect(config.features).toEqual({ waitlist: true, access: "open", checkout: true });
     expect(config.adminEmails).toEqual([]);
     expect(config.turnstile).toBeUndefined();
   });
@@ -151,7 +151,7 @@ describe("with the landing-page stack off", () => {
 });
 
 describe("with sign-up and checkout switched off", () => {
-  const off = () => testEnv({ PUBLIC_SIGNUP: "false", CHECKOUT_ENABLED: "false" });
+  const off = () => testEnv({ ACCESS_MODE: "closed", CHECKOUT_ENABLED: "false" });
 
   it("refuses sign-up at the page and at the API", async () => {
     const { context, app } = createAppContext(off());

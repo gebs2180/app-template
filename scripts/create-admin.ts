@@ -1,5 +1,5 @@
 /**
- * Creates (or resets) the owner's account while public sign-up is off. The owner runs it in their own shell: it asks
+ * Creates (or resets) the owner's account while sign-up isn't open (ACCESS_MODE "closed" or "invite"). The owner runs it in their own shell: it asks
  * for the email address and a password, which is hashed here and never printed or saved in plain text.
  *
  *   npm run admin:create -- --env preview       (or --env production, or --local)

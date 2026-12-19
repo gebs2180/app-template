@@ -8,6 +8,14 @@ import { z } from "zod";
 
 export type AppEnvName = "local" | "preview" | "production";
 
+/**
+ * Who may create an account (ACCESS_MODE): "open", anyone (sign-up page and API); "invite", only with a valid invite
+ * code from /admin (app/lib/invites.server.ts); "closed", nobody (sign-up answers 404). Existing accounts sign in
+ * whatever the mode.
+ */
+export const ACCESS_MODES = ["closed", "invite", "open"] as const;
+export type AccessMode = (typeof ACCESS_MODES)[number];
+
 export interface StripeConfig {
   secretKey: string;
   webhookSecret: string;
@@ -25,12 +33,15 @@ export interface AppConfig {
   /** Unset only in local development, where checkout is disabled until keys are added. */
   stripe: StripeConfig | undefined;
   /**
-   * Switches, all on by default. `waitlist` is the landing-page stack: the waitlist form on the home page, page-view
-   * counts, Turnstile and the owner-only /admin. An app turns sign-up and checkout off while it is only a landing
-   * page, and turns the waitlist off once the MVP replaces it.
+   * Switches. `waitlist` is the landing-page stack: the waitlist form on the home page, page-view counts and
+   * Turnstile. `access` is who may sign up (ACCESS_MODE, "open" by default). A landing page closes sign-up and turns
+   * checkout off; a first version opens by invite and turns the waitlist off.
    */
-  features: { waitlist: boolean; publicSignup: boolean; checkout: boolean };
-  /** Lowercase email addresses that may open /admin. Empty means nobody (and always empty with the waitlist off). */
+  features: { waitlist: boolean; access: AccessMode; checkout: boolean };
+  /**
+   * Lowercase email addresses that may open /admin. Empty means nobody; always empty while /admin is closed (see
+   * `adminPagesOn`).
+   */
   adminEmails: readonly string[];
   /** Unset with the waitlist off, or locally without keys: the waitlist then relies on its honeypot and rate limits. */
   turnstile: TurnstileConfig | undefined;
@@ -79,7 +90,11 @@ const envSchema = z.object({
   STRIPE_SECRET_KEY: optionalString,
   STRIPE_WEBHOOK_SECRET: optionalString,
   WAITLIST_ENABLED: z.enum(["true", "false"]).default("true"),
-  PUBLIC_SIGNUP: z.enum(["true", "false"]).default("true"),
+  ACCESS_MODE: z.enum(ACCESS_MODES).default("open"),
+  /** Replaced by ACCESS_MODE: refused, so an old wrangler.jsonc can't leave two switches that disagree. */
+  PUBLIC_SIGNUP: z
+    .undefined({ error: 'PUBLIC_SIGNUP was replaced by ACCESS_MODE ("open", "invite" or "closed"): remove it' })
+    .optional(),
   CHECKOUT_ENABLED: z.enum(["true", "false"]).default("true"),
   ADMIN_EMAILS: optionalString,
   TURNSTILE_SITE_KEY: optionalString,
@@ -214,10 +229,10 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
 
   const features = {
     waitlist: vars.WAITLIST_ENABLED === "true",
-    publicSignup: vars.PUBLIC_SIGNUP === "true",
+    access: vars.ACCESS_MODE,
     checkout: vars.CHECKOUT_ENABLED === "true",
   };
-  const landing = features.waitlist ? parseLandingSettings(vars, deployed, problems) : undefined;
+  const landing = adminPagesOn(features) ? parseLandingSettings(vars, features, deployed, problems) : undefined;
   // Alerts go to ADMIN_EMAILS even with the waitlist off (when /admin is closed): keep the secret set for them. With
   // the waitlist off the setting isn't validated (an app may not need it), so entries that aren't addresses are skipped.
   const alertEmails =
@@ -255,19 +270,31 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
 }
 
 /**
- * The landing-page stack's settings, read only while WAITLIST_ENABLED is "true": with it off, the app needs neither
- * ADMIN_EMAILS nor the Turnstile keys. Deployed, both are required; locally both may stay empty.
+ * Whether the owner-only /admin exists: while the landing-page stack is on (the waitlist and page views) or sign-up
+ * is by invite (the owner makes the codes there).
+ */
+export function adminPagesOn(features: AppConfig["features"]): boolean {
+  return features.waitlist || features.access === "invite";
+}
+
+/**
+ * The owner's settings, read only while /admin exists (`adminPagesOn`): ADMIN_EMAILS, and the Turnstile keys while
+ * the waitlist is on. Deployed, they are required; locally they may stay empty.
  */
 function parseLandingSettings(
   vars: z.infer<typeof envSchema>,
+  features: AppConfig["features"],
   deployed: boolean,
   problems: string[],
 ): { adminEmails: string[]; turnstile: TurnstileConfig | undefined } {
   const before = problems.length;
   const adminEmails = parseEmailList(vars.ADMIN_EMAILS, "ADMIN_EMAILS", problems);
   if (problems.length === before && deployed && adminEmails.length === 0) {
-    problems.push('ADMIN_EMAILS is required while WAITLIST_ENABLED is "true" (or set WAITLIST_ENABLED to "false")');
+    problems.push(
+      'ADMIN_EMAILS is required while WAITLIST_ENABLED is "true" or ACCESS_MODE is "invite" (the owner signs in to /admin)',
+    );
   }
+  if (!features.waitlist) return { adminEmails, turnstile: undefined };
 
   const { TURNSTILE_SITE_KEY: siteKey, TURNSTILE_SECRET_KEY: secretKey } = vars;
   if (Boolean(siteKey) !== Boolean(secretKey)) {

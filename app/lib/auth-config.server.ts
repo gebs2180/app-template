@@ -13,8 +13,9 @@ import type { Database } from "../db/client.server";
 import * as schema from "../db/schema";
 import { deleteAccountLeftovers } from "./account.server";
 import type { AppConfig } from "./config.server";
-import { passwordResetEmail, verificationEmail } from "./emails";
+import { passwordResetEmail, verificationEmail, welcomeEmail } from "./emails";
 import type { Mailer } from "./email.server";
+import { claimInvite, INVITE_FIELD, isInviteUsable } from "./invites.server";
 import { log, serializeError } from "./log.server";
 
 /** NIST SP 800-63B rev. 4: at least 15 characters for a password that is the only factor. */
@@ -30,7 +31,18 @@ export interface AuthDeps {
   appName: string;
 }
 
+const INVITE_REFUSED = { code: "INVITE_INVALID", message: "This invite isn't valid any more." };
+
+/** The invite code a sign-up request carries, if any. */
+function inviteCodeOf(body: unknown): unknown {
+  return typeof body === "object" && body !== null && INVITE_FIELD in body
+    ? (body as Record<string, unknown>)[INVITE_FIELD]
+    : undefined;
+}
+
 export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps) {
+  const byInvite = config.features.access === "invite";
+
   /**
    * Send mail after the response. Awaiting it would let response timing reveal whether an account exists, and a
    * slow mail API would slow down sign-up.
@@ -52,7 +64,7 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
     database: drizzleAdapter(db, { provider: "sqlite", schema }),
     emailAndPassword: {
       enabled: true,
-      disableSignUp: !config.features.publicSignup,
+      disableSignUp: config.features.access === "closed",
       requireEmailVerification: true,
       autoSignIn: false,
       minPasswordLength: MIN_PASSWORD_LENGTH,
@@ -75,8 +87,25 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
         },
       },
     },
+    databaseHooks: {
+      user: {
+        create: {
+          // ACCESS_MODE "invite": every new user uses one use of a valid code, claimed atomically, or isn't created.
+          before: async (_user, ctx) => {
+            if (byInvite && !(await claimInvite(db, inviteCodeOf(ctx?.body)))) {
+              throw new APIError("BAD_REQUEST", INVITE_REFUSED);
+            }
+          },
+        },
+      },
+    },
     hooks: {
-      before: createAuthMiddleware((ctx) => {
+      before: createAuthMiddleware(async (ctx) => {
+        // Refuse a bad invite before Better Auth looks up the email, so the answer is the same whether or not the
+        // address has an account. The claim itself happens when the user is created (databaseHooks above).
+        if (byInvite && ctx.path === "/sign-up/email" && !(await isInviteUsable(db, inviteCodeOf(ctx.body)))) {
+          throw new APIError("BAD_REQUEST", INVITE_REFUSED);
+        }
         // Better Auth deletes an account on a "fresh" session alone (signed in within a day). Ask for the password
         // every time instead: a session left open on a shared computer mustn't be enough.
         if (ctx.path === "/delete-user") {
@@ -86,7 +115,6 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
             throw new APIError("BAD_REQUEST", { code: "PASSWORD_REQUIRED", message: "Enter your password." });
           }
         }
-        return Promise.resolve();
       }),
     },
     emailVerification: {
@@ -95,6 +123,14 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: 60 * 60,
+      // Once, when the address is first confirmed (Better Auth skips this for an address already confirmed).
+      afterEmailVerification: (user) =>
+        sendInBackground("welcome", () =>
+          mailer.send({
+            to: user.email,
+            ...welcomeEmail({ appName, url: `${config.appUrl}/dashboard`, canReply: Boolean(config.supportEmail) }),
+          }),
+        ),
       sendVerificationEmail: ({ user, url }) =>
         sendInBackground("verification", () => mailer.send({ to: user.email, ...verificationEmail({ appName, url }) })),
     },

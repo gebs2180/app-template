@@ -29,6 +29,13 @@
       "when": 1797395698405,
       "tag": "0003_ops_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797655884717,
+      "tag": "0004_add_invite",
+      "breakpoints": true
     }
   ]
 }

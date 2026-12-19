@@ -42,6 +42,29 @@ export function verificationEmail({ appName, url }: { appName: string; url: stri
   };
 }
 
+/**
+ * After the address is confirmed: the account is ready, where to start, and how to reach a person. Replies go to
+ * SUPPORT_EMAIL (the mailer's Reply-To). Adapted from Counterlot's shop welcome.
+ */
+export function welcomeEmail({
+  appName,
+  url,
+  canReply,
+}: {
+  appName: string;
+  url: string;
+  /** Whether replies reach someone (SUPPORT_EMAIL is set). */
+  canReply: boolean;
+}): EmailContent {
+  const intro = `Your ${appName} account is ready. Everything you add is yours: you can download it or delete it from your account page at any time.`;
+  const outro = `${canReply ? "Something not working, or missing? Reply to this email. " : ""}You're getting this because you created an account with this address.`;
+  return {
+    subject: `Welcome to ${appName}`,
+    text: `${intro}\n\nOpen ${appName}: ${url}\n\n${outro}\n`,
+    html: layout({ heading: `Welcome to ${appName}`, intro, action: `Open ${appName}`, url, outro }),
+  };
+}
+
 export function passwordResetEmail({ appName, url }: { appName: string; url: string }): EmailContent {
   const intro = `Someone asked to reset the password for your ${appName} account.`;
   const outro =

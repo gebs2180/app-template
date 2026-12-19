@@ -159,7 +159,7 @@ fixed.
   `turnstile.rejected` and `waitlist.honeypot`.
 - **Likely cause:** a script posting the public form.
 - **Fix (Zach):** switch the form off at once in the dashboard: **Workers & Pages > app-template-preview > Settings >
-  Variables and Secrets**, set `WAITLIST_ENABLED` (or `PUBLIC_SIGNUP` for sign-up) to `false`, and **Deploy**. The
+  Variables and Secrets**, set `WAITLIST_ENABLED` to `false` (or `ACCESS_MODE` to `closed` for sign-up), and **Deploy**. The
   next `npm.cmd run deploy:preview` puts back what `wrangler.jsonc` says, so ask a session for a PR that sets the
   same value there, or that tightens the limits instead. Delete the junk rows from `/admin`. Then check Resend's
   bounce and complaint rates: spam sign-ups that triggered mail hurt them for every project.

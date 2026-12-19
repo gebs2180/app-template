@@ -30,11 +30,13 @@
     "APP_URL": "http://localhost:5173",
     "EMAIL_FROM": "App Template <onboarding@resend.dev>",
     "STRIPE_ALLOW_LIVE_KEYS": "false",
-    // Feature switches, "true" or "false". WAITLIST_ENABLED is the landing-page stack: waitlist form, page-view
-    // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). A landing page
-    // only sets PUBLIC_SIGNUP and CHECKOUT_ENABLED to "false"; the MVP turns them on and WAITLIST_ENABLED off.
+    // Feature switches. WAITLIST_ENABLED ("true"/"false") is the landing-page stack: waitlist form, page-view
+    // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). ACCESS_MODE is who
+    // may sign up: "open" (anyone), "invite" (a code from /admin; needs ADMIN_EMAILS deployed) or "closed". A landing
+    // page sets ACCESS_MODE to "closed" and CHECKOUT_ENABLED to "false"; a first version uses "invite" and turns
+    // WAITLIST_ENABLED off.
     "WAITLIST_ENABLED": "true",
-    "PUBLIC_SIGNUP": "true",
+    "ACCESS_MODE": "open",
     "CHECKOUT_ENABLED": "true",
     // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
     "TURNSTILE_SITE_KEY": "",
@@ -101,11 +103,13 @@
         "APP_URL": "https://template.autoshed.app",
         "EMAIL_FROM": "App Template <noreply@autoshed.app>",
         "STRIPE_ALLOW_LIVE_KEYS": "false",
-        // Feature switches, "true" or "false". WAITLIST_ENABLED is the landing-page stack: waitlist form, page-view
-        // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). A landing page
-        // only sets PUBLIC_SIGNUP and CHECKOUT_ENABLED to "false"; the MVP turns them on and WAITLIST_ENABLED off.
+        // Feature switches. WAITLIST_ENABLED ("true"/"false") is the landing-page stack: waitlist form, page-view
+        // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). ACCESS_MODE is who
+        // may sign up: "open" (anyone), "invite" (a code from /admin; needs ADMIN_EMAILS deployed) or "closed". A landing
+        // page sets ACCESS_MODE to "closed" and CHECKOUT_ENABLED to "false"; a first version uses "invite" and turns
+        // WAITLIST_ENABLED off.
         "WAITLIST_ENABLED": "true",
-        "PUBLIC_SIGNUP": "true",
+        "ACCESS_MODE": "open",
         "CHECKOUT_ENABLED": "true",
         // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
         "TURNSTILE_SITE_KEY": "",
@@ -152,11 +156,13 @@
         "EMAIL_FROM": "App Template <noreply@REPLACE_ME.example>",
         // Live Stripe keys stay refused unless this is "true". Only Zach flips it, at launch.
         "STRIPE_ALLOW_LIVE_KEYS": "false",
-        // Feature switches, "true" or "false". WAITLIST_ENABLED is the landing-page stack: waitlist form, page-view
-        // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). A landing page
-        // only sets PUBLIC_SIGNUP and CHECKOUT_ENABLED to "false"; the MVP turns them on and WAITLIST_ENABLED off.
+        // Feature switches. WAITLIST_ENABLED ("true"/"false") is the landing-page stack: waitlist form, page-view
+        // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). ACCESS_MODE is who
+        // may sign up: "open" (anyone), "invite" (a code from /admin; needs ADMIN_EMAILS deployed) or "closed". A landing
+        // page sets ACCESS_MODE to "closed" and CHECKOUT_ENABLED to "false"; a first version uses "invite" and turns
+        // WAITLIST_ENABLED off.
         "WAITLIST_ENABLED": "true",
-        "PUBLIC_SIGNUP": "true",
+        "ACCESS_MODE": "open",
         "CHECKOUT_ENABLED": "true",
         // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
         "TURNSTILE_SITE_KEY": "",
