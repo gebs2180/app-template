@@ -95,9 +95,10 @@ invite link in `/admin` after step 7a.
 Stripe and Resend then aren't needed: skip steps 4 and 5 and use the stand-ins under "Without Stripe or Resend" in
 step 6. Do steps 1 to 3, then 3a, 6 (including its two landing-page secrets), 7, 7a and 8.
 
-Without the stack (an app that goes straight to its MVP), set `WAITLIST_ENABLED` to `"false"` in every environment
-and remove `ADMIN_EMAILS` and `TURNSTILE_SECRET_KEY` from `secrets.required` in every environment: the app then
-doesn't read them, and Wrangler refuses to deploy while a listed secret is unset. Skip steps 3a and 7a.
+Without the stack (an app that goes straight to its first version), set `WAITLIST_ENABLED` to `"false"` in every
+environment and remove `TURNSTILE_SECRET_KEY` from `secrets.required` in every environment: the app then doesn't
+read it, and Wrangler refuses to deploy while a listed secret is unset. Skip step 3a. Keep `ADMIN_EMAILS` and step 7a:
+`/admin` shows the usage counts (and the invites with `ACCESS_MODE` `"invite"`), and alerts go to that address.
 
 ## 3a. Turnstile widget (Zach)
 

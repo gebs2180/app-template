@@ -36,6 +36,13 @@
       "when": 1797655884717,
       "tag": "0004_add_invite",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797656622391,
+      "tag": "0005_add_user_activity",
+      "breakpoints": true
     }
   ]
 }

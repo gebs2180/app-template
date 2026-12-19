@@ -1,4 +1,7 @@
-/** Owner only: how the landing page is doing and who is on the waitlist; invite codes while sign-up is by invite. */
+/**
+ * Owner only: usage counts always; invite codes while sign-up is by invite; how the landing page is doing and who is on
+ * the waitlist while the waitlist is on.
+ */
 import { eq } from "drizzle-orm";
 import { data, Form, useNavigation } from "react-router";
 import { z } from "zod";
@@ -24,6 +27,7 @@ import {
 import { INVITE_LIMITS } from "~/lib/invites";
 import { log } from "~/lib/log.server";
 import { site } from "~/lib/site";
+import { usageCounts } from "~/lib/usage.server";
 
 import type { Route } from "./+types/admin";
 
@@ -38,7 +42,8 @@ const RowId = z.string().min(1).max(64);
 export async function loader({ request, context }: Route.LoaderArgs) {
   await requireAdmin(request, context);
   const { db, config } = getApp(context);
-  const [waitlistData, invites] = await Promise.all([
+  const [usage, waitlistData, invites] = await Promise.all([
+    usageCounts(db),
     config.features.waitlist
       ? Promise.all([statsBySource(db), listWaitlist(db, SHOWN_ROWS)]).then(([stats, rows]) => ({ stats, rows }))
       : null,
@@ -46,6 +51,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   ]);
   const now = Date.now();
   return {
+    usage,
     waitlist: waitlistData,
     invites: invites?.map((row) => ({ ...row, status: inviteStatus(row, now) })) ?? null,
     invitesCapped: (invites?.length ?? 0) >= SHOWN_INVITES,
@@ -122,6 +128,7 @@ export default function Admin({ loaderData, actionData }: Route.ComponentProps) 
         <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
         <p className="max-w-2xl text-muted-foreground">Only the owner sees this page.</p>
       </header>
+      <Usage usage={loaderData.usage} />
       {loaderData.invites ? (
         <Invites invites={loaderData.invites} capped={loaderData.invitesCapped} actionData={actionData} />
       ) : null}
@@ -131,6 +138,96 @@ export default function Admin({ loaderData, actionData }: Route.ComponentProps) 
 }
 
 type LoaderData = Route.ComponentProps["loaderData"];
+
+/** Counts only: nothing here names a user or shows what they stored. */
+function Usage({ usage }: { usage: LoaderData["usage"] }) {
+  const cell = "px-3 py-2 text-right tabular-nums";
+  const head = "px-3 py-2 text-left font-medium";
+  const figures = [
+    { label: "Accounts", value: usage.accounts },
+    { label: "Confirmed", value: usage.confirmedAccounts },
+    { label: "Active today", value: usage.activeToday },
+    { label: "Active in the last 7 days", value: usage.activeLast7Days },
+    { label: "Active in the last 30 days", value: usage.activeLast30Days },
+    { label: "Active days, all accounts", value: usage.totalActiveDays },
+  ];
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="usage-heading">
+      <div className="flex flex-col gap-1">
+        <h2 id="usage-heading" className="text-xl font-semibold">
+          Use
+        </h2>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Counts only. An active day is a day (UTC) on which an account loaded a page signed in, your own included.
+        </p>
+      </div>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {figures.map(({ label, value }) => (
+          <div key={label} className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4">
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="text-2xl font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table className="w-full text-sm">
+            <caption className="px-3 pt-3 text-left font-semibold">Accounts by active days</caption>
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className={head}>
+                  Active days
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Accounts
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {usage.activeDays.map((row) => (
+                <tr key={row.label} className="border-b border-border last:border-0">
+                  <th scope="row" className={`${head} tabular-nums`}>
+                    {row.label}
+                  </th>
+                  <td className={cell}>{row.accounts}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table className="w-full text-sm">
+            <caption className="px-3 pt-3 text-left font-semibold">Rows per table</caption>
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className={head}>
+                  Table
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Rows
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Accounts with rows
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {usage.tables.map((row) => (
+                <tr key={row.table} className="border-b border-border last:border-0">
+                  <th scope="row" className={`${head} font-mono`}>
+                    {row.table}
+                  </th>
+                  <td className={cell}>{row.rows}</td>
+                  <td className={cell}>{row.accounts}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function Invites({
   invites,

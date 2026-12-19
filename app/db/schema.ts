@@ -206,3 +206,24 @@ export const invite = sqliteTable("invite", {
     .notNull()
     .$defaultFn(() => new Date()),
 });
+
+/**
+ * How many days each user has used the app (app/lib/activity.server.ts): a count and the last day, nothing about
+ * what they did. An active day is a UTC day on which they loaded a page signed in. Read as counts in /admin.
+ */
+export const userActivity = sqliteTable(
+  "user_activity",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    userId: text("user_id")
+      .notNull()
+      .unique()
+      .references(() => user.id, { onDelete: "cascade" }),
+    activeDays: integer("active_days").notNull(),
+    /** "YYYY-MM-DD", UTC: the last day counted, so a day is counted once. */
+    lastActiveDay: text("last_active_day").notNull(),
+  },
+  (table) => [index("user_activity_last_active_day_idx").on(table.lastActiveDay)],
+);

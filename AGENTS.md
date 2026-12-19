@@ -202,7 +202,8 @@ Three switches in `wrangler.jsonc` `vars` (every environment), validated by `par
   `rate-limit.server.ts`, then Turnstile when configured); `workers/handler.ts` counts home page views by UTC day and
   `utm_source` (`page-views.server.ts`, `traffic.ts`), without cookies; `/admin` and `/admin/waitlist.csv` show
   both to the owner. Deployed, it needs the `ADMIN_EMAILS` and `TURNSTILE_SECRET_KEY` secrets and the
-  `TURNSTILE_SITE_KEY` var. Off, the app reads none of them: drop the two secrets from `secrets.required` too.
+  `TURNSTILE_SITE_KEY` var. Off, the app doesn't read the Turnstile keys: drop `TURNSTILE_SECRET_KEY` from
+  `secrets.required` too. Keep `ADMIN_EMAILS`: it names the owner for `/admin` (usage counts) and the alerts.
 - `ACCESS_MODE` (`"open"` by default; replaced `PUBLIC_SIGNUP`, which `parseConfig` now refuses): who may create an
   account. `"open"`: anyone. `"closed"`: sign-up answers 404 (page and API). `"invite"`: sign-up needs a valid code
   from `/admin` (`app/lib/invites.server.ts`, table `invite`): Better Auth's `hooks.before` on `/sign-up/email`
@@ -214,12 +215,18 @@ Three switches in `wrangler.jsonc` `vars` (every environment), validated by `par
   `afterEmailVerification`). A landing page uses `"closed"`, a first version `"invite"`.
 - `CHECKOUT_ENABLED` (`"true"` by default): off, the dashboard hides and refuses checkout. A landing page and a
   first version turn it off.
-- `/admin`: `requireAdmin` (`app/lib/admin.server.ts`) in every loader AND action: /admin exists (the stack on, or
-  `ACCESS_MODE` `"invite"`: `adminPagesOn`), the user is signed in, and a confirmed address listed in
-  `ADMIN_EMAILS`; anyone else gets 404. It shows the waitlist while the stack is on and the invites while sign-up is
-  by invite. Deployed, `ADMIN_EMAILS` is required whenever /admin exists. The owner's account comes from
-  `npm run admin:create` while sign-up isn't open. The CSV export defuses cells that spreadsheets would run as
-  formulas.
+- `/admin`: `requireAdmin` (`app/lib/admin.server.ts`) in every loader AND action: signed in with a confirmed
+  address listed in `ADMIN_EMAILS`; anyone else gets 404. It always shows usage counts (`usageCounts`, `app/lib/usage.server.ts`), the invites
+  while sign-up is by invite, and the waitlist while the stack is on. Deployed, `ADMIN_EMAILS` is required while the
+  stack is on or sign-up is by invite; when set it must be addresses, whatever the switches. The owner's account
+  comes from `npm run admin:create` while sign-up isn't open. The CSV export defuses cells that spreadsheets would
+  run as formulas.
+- Usage counts, the pass mark's instrument: accounts, confirmed accounts, accounts active today and in the last 7
+  and 30 days, accounts by active days (0, 1, 2–4, 5–9, 10+), and rows and accounts-with-rows per table in
+  `USER_OWNED_TABLES`. Counts only: no emails, names, row content or per-user figures. An active day is a UTC day on
+  which an account loaded a page signed in (`getOptionalUser` → `noteActiveDay`, `app/lib/activity.server.ts`): one
+  `user_activity` row per user with the count and the last day counted, written in the background at most once per
+  user per day per isolate. It is in the account export, deleted with the account, and named in the privacy copy.
 - The privacy note on the home page promises what the code stores: change them together. Replace the template copy
   (`WAITLIST_QUESTION` in `app/lib/waitlist.ts`, the home page text) before a page goes out. Keep the "who runs this"
   line under the form (`app/components/who-runs-this.tsx`): every test page carries it.
@@ -368,6 +375,9 @@ Three switches in `wrangler.jsonc` `vars` (every environment), validated by `par
 - `ACCESS_MODE` (`open`, `invite`, `closed`) replaces `PUBLIC_SIGNUP`, with invite codes checked inside Better Auth
   and made in `/admin`, and a welcome email after verification (app-first review, section 5, row 2). The template
   default stays `"open"`; each app's mode is Zach's call. (Session, 2026-12-18)
+- `/admin` exists for whoever `ADMIN_EMAILS` lists, whatever the switches, and always shows usage counts; an active
+  day is a UTC day with a signed-in page load, kept as a count per user (app-first review, section 5, row 5).
+  (Session, 2026-12-19)
 - Held majors: TypeScript 7 until typescript-eslint supports it, ESLint 10 until eslint-plugin-jsx-a11y does, and
   `@types/node` follows the Node runtime major (24). (Zach, 2026-12-04)
 - CI deploys the preview after every merge to `main`, with one long-lived Cloudflare API token per app repository

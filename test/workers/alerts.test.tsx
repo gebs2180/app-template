@@ -104,14 +104,15 @@ describe("configuration", () => {
     expect(() => parseConfig({ ...base, EMAIL_DAILY_ALERT_AT: "0" })).toThrow(/EMAIL_DAILY_ALERT_AT/);
   });
 
-  it("sends alerts to ADMIN_EMAILS even with the waitlist (and /admin) off", () => {
+  it("sends alerts to ADMIN_EMAILS even with the waitlist off", () => {
     const config = parseConfig({ ...base, WAITLIST_ENABLED: "false", ADMIN_EMAILS: "Zach@Example.test" });
-    expect(config.adminEmails).toEqual([]);
+    // The same owner runs /admin (usage counts) and gets the alerts.
+    expect(config.adminEmails).toEqual(["zach@example.test"]);
     expect(config.alertEmails).toEqual(["zach@example.test"]);
-    // Not validated with the waitlist off: what isn't an address is skipped.
-    expect(
-      parseConfig({ ...base, WAITLIST_ENABLED: "false", ADMIN_EMAILS: "not an address, a@b.test" }).alertEmails,
-    ).toEqual(["a@b.test"]);
+    // Validated whatever the switches: a typo must not silently drop the owner.
+    expect(() => parseConfig({ ...base, WAITLIST_ENABLED: "false", ADMIN_EMAILS: "not an address, a@b.test" })).toThrow(
+      /ADMIN_EMAILS/,
+    );
   });
 });
 

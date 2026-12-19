@@ -15,10 +15,12 @@
  */
 import { eq, getTableName, is } from "drizzle-orm";
 import { getTableConfig, type SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 
 import { ownedBy, USER_OWNED_TABLES, type OwnedTable, type UserOwnedTableName } from "~/db/owned.server";
 import * as schema from "~/db/schema";
+import { utcDay } from "~/lib/activity.server";
 import { user } from "~/db/schema";
 import * as exportCsv from "~/routes/account.export-csv";
 import * as checkoutSuccess from "~/routes/checkout-success";
@@ -44,6 +46,10 @@ interface TableCase<T extends OwnedTable> {
 const SYSTEM_MODULES = new Set([
   // The Stripe webhook writes purchases (its user-facing reads use ownedBy).
   "/app/lib/payments.server.ts",
+  // Counts the signed-in user's active day, keyed on the session's user id, never on input.
+  "/app/lib/activity.server.ts",
+  // Owner-only counts across all users: no row content, no ids from the request.
+  "/app/lib/usage.server.ts",
 ]);
 
 /** Tables that reference `user.id` but belong to Better Auth, which scopes them itself. */
@@ -85,6 +91,19 @@ const TABLES: { [K in UserOwnedTableName]: TableCase<(typeof USER_OWNED_TABLES)[
       expect(bobSuccess.purchase).toBeNull();
       const aliceSuccess = await checkoutSuccess.loader(routeArgs(get(path, alice.cookie), createAppContext().context));
       expect(aliceSuccess.purchase?.id).toBe(rowId);
+    },
+  },
+  userActivity: {
+    // Today, so the active-day count that B's and A's page loads record leaves A's row as it is.
+    row: (userId) => ({ id: crypto.randomUUID(), userId, activeDays: 3, lastActiveDay: utcDay() }),
+    change: { activeDays: 9 },
+    async routes({ bob }) {
+      // No page shows or changes it; B's own page loads count only B's day. The export check below covers reads.
+      const ctx = createExecutionContext();
+      const { context, app } = createAppContext();
+      app.ctx = ctx;
+      await dashboard.loader(routeArgs(get("/dashboard", bob.cookie), context));
+      await waitOnExecutionContext(ctx);
     },
   },
 };
