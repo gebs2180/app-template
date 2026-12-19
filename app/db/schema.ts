@@ -25,7 +25,10 @@ const timestamps = {
     .$onUpdateFn(() => new Date()),
 };
 
-/** Example app table: short notes owned by a user. Copy this shape for new tables. */
+/**
+ * Example app table: short notes owned by a user. Copy this shape for new tables, and list user-owned ones in
+ * USER_OWNED_TABLES (./owned.server.ts): routes read and write them through `ownedBy`.
+ */
 export const note = sqliteTable(
   "note",
   {
