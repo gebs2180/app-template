@@ -33,6 +33,10 @@ export function authErrorMessage(error: AuthError, fallback = "Something went wr
       return "Your password is too short.";
     case "PASSWORD_TOO_LONG":
       return "Your password is too long.";
+    case "INVALID_PASSWORD":
+      return "That password isn't right.";
+    case "PASSWORD_REQUIRED":
+      return "Enter your password.";
     case "INVALID_TOKEN":
       return "This link has expired or was already used. Request a new one.";
     case "INVALID_EMAIL":
