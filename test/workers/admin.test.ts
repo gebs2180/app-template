@@ -29,7 +29,7 @@ describe("admin access", () => {
     expect(await app.db.select().from(waitlist).where(eq(waitlist.id, "keep"))).toHaveLength(1);
   });
 
-  it("doesn't exist while the landing-page stack is off, even for the owner", async () => {
+  it("doesn't exist while the landing-page stack is off and sign-up isn't by invite, even for the owner", async () => {
     const { cookie } = await owner;
     const { context } = createAppContext(testEnv({ WAITLIST_ENABLED: "false" }));
     for (const run of [
@@ -49,12 +49,12 @@ describe("admin access", () => {
       { day: "2026-12-06", utmSource: "ads", views: 20 },
     ]);
     await app.db.insert(waitlist).values({ email: "counted@example.test", utmSource: "direct-note" });
-    const result = await admin.loader(routeArgs(get("/admin", cookie), context));
-    expect(result.stats).toContainEqual({ source: "ads", views: 50, signups: 1 });
-    expect(result.stats).toContainEqual({ source: "direct-note", views: 0, signups: 1 });
+    const result = (await admin.loader(routeArgs(get("/admin", cookie), context))).waitlist;
+    expect(result?.stats).toContainEqual({ source: "ads", views: 50, signups: 1 });
+    expect(result?.stats).toContainEqual({ source: "direct-note", views: 0, signups: 1 });
     // A source with no rows shows zeros, not another source's counts.
-    expect(result.stats).toContainEqual({ source: "other", views: 0, signups: 0 });
-    expect(result.rows.map((row) => row.email)).toContain("counted@example.test");
+    expect(result?.stats).toContainEqual({ source: "other", views: 0, signups: 0 });
+    expect(result?.rows.map((row) => row.email)).toContain("counted@example.test");
   });
 
   it("turns away a listed address that isn't confirmed", async () => {
@@ -136,7 +136,7 @@ describe("admin access", () => {
 });
 
 describe("the account scripts/create-admin.ts makes", () => {
-  it("can sign in while public sign-up is off, and a rerun replaces its password", async () => {
+  it("can sign in while sign-up is closed, and a rerun replaces its password", async () => {
     const { app } = createAppContext();
     const auth = getAuth(app);
     const { hashPassword } = await import("better-auth/crypto");

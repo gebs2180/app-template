@@ -89,7 +89,9 @@ bookmark above.
 
 A new app starts with the landing-page stack on (`WAITLIST_ENABLED` in `wrangler.jsonc`): the home page carries a
 waitlist form with Turnstile, page views are counted, and `/admin` shows both to the owner. While the app is only a
-landing page, set `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` to `"false"` in `env.preview.vars` (and `env.production`).
+landing page, set `ACCESS_MODE` to `"closed"` and `CHECKOUT_ENABLED` to `"false"` in `env.preview.vars` (and
+`env.production`). A first version that people are invited into uses `ACCESS_MODE` `"invite"` instead: make each
+invite link in `/admin` after step 7a.
 Stripe and Resend then aren't needed: skip steps 4 and 5 and use the stand-ins under "Without Stripe or Resend" in
 step 6. Do steps 1 to 3, then 3a, 6 (including its two landing-page secrets), 7, 7a and 8.
 
@@ -263,7 +265,7 @@ The first deploy of a host also adds it to the lab's health check: a session add
 
 ## 7a. Create your admin account (Zach)
 
-With the landing-page stack on. While public sign-up is off, this writes the account straight into the database
+With the landing-page stack on, or with `ACCESS_MODE` `"invite"`. While sign-up isn't open, this writes the account straight into the database
 (with sign-up on, you can also just sign up with the address in `ADMIN_EMAILS`). It asks for your address and a
 password of at least 15 characters, which isn't shown or saved in plain text. Running it again resets the password
 and signs that account out everywhere:
@@ -295,9 +297,13 @@ Then, with the landing-page stack on, check the landing page by hand in a browse
    join the waitlist with a test address and a test answer.
 2. Sign in at `/sign-in?redirectTo=%2Fadmin` (step 7a). The row is there under `direct-note`, with its answer and a
    view counted. Download the CSV once.
-3. Delete the test row. With `PUBLIC_SIGNUP` off, check that `/sign-up` answers "Page not found".
+3. Delete the test row. With `ACCESS_MODE` `"closed"`, check that `/sign-up` answers "Page not found".
 
-And if Stripe and Resend have real keys (with `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` on):
+With `ACCESS_MODE` `"invite"`: in `/admin`, make an invite link (1 use, 1 day), open it in a private window and sign
+up with a test address. Confirm the address, check the welcome email arrives, and that the invite now shows
+"used up". Then delete the test account from its account page.
+
+And if Stripe and Resend have real keys (with `ACCESS_MODE` `"open"` and `CHECKOUT_ENABLED` on):
 
 1. Sign up with a real address and open the emailed link.
 2. Buy the example product with test card `4242 4242 4242 4242`, any future date and any CVC.

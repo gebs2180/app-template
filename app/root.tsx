@@ -36,7 +36,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const { config } = getApp(context);
   return {
     user: session ? { name: session.user.name, isAdmin: isAdmin(config, session.user) } : null,
-    publicSignup: config.features.publicSignup,
+    // "Create account" links show only while anyone may sign up; invitees arrive by their invite link.
+    publicSignup: config.features.access === "open",
     waitlist: config.features.waitlist,
     supportEmail: config.supportEmail ?? null,
     maintenanceBanner: config.maintenanceBanner ?? null,

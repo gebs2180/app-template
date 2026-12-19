@@ -22,7 +22,7 @@ const TEST_SECRETS = {
 /** Every switch on, as in a new app; tests that need one off override it with `testEnv`. */
 const TEST_VARS = {
   WAITLIST_ENABLED: "true",
-  PUBLIC_SIGNUP: "true",
+  ACCESS_MODE: "open",
   CHECKOUT_ENABLED: "true",
   TURNSTILE_SITE_KEY: "",
 };

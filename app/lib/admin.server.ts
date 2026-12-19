@@ -1,6 +1,7 @@
 /**
- * The owner-only pages. Every loader AND action under /admin calls `requireAdmin`: the landing-page stack is on
- * (WAITLIST_ENABLED), and the visitor is signed in with a confirmed address that is listed in ADMIN_EMAILS.
+ * The owner-only pages. Every loader AND action under /admin calls `requireAdmin`: /admin exists (the landing-page
+ * stack is on, or sign-up is by invite: `adminPagesOn`), and the visitor is signed in with a confirmed address that
+ * is listed in ADMIN_EMAILS.
  */
 import { count, desc, sum } from "drizzle-orm";
 import { data, type RouterContextProvider } from "react-router";
@@ -9,12 +10,12 @@ import type { Database } from "../db/client.server";
 import { pageView, waitlist } from "../db/schema";
 import { getApp } from "./app-context.server";
 import { requireUser, type SessionUser } from "./auth.server";
-import type { AppConfig } from "./config.server";
+import { adminPagesOn, type AppConfig } from "./config.server";
 import { toCsv } from "./csv";
 import { TRAFFIC_SOURCES } from "./traffic";
 
 export function isAdmin(config: AppConfig, user: Pick<SessionUser, "email" | "emailVerified">): boolean {
-  return config.features.waitlist && user.emailVerified && config.adminEmails.includes(user.email.toLowerCase());
+  return adminPagesOn(config.features) && user.emailVerified && config.adminEmails.includes(user.email.toLowerCase());
 }
 
 /** The signed-in owner. Anonymous visitors are sent to sign in; anyone else is told the page doesn't exist. */

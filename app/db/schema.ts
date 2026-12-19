@@ -182,3 +182,27 @@ export const emailSendCount = sqliteTable("email_send_count", {
   /** Set once the day's quota warning has gone out, so it goes out once. */
   warned: integer("warned", { mode: "boolean" }).notNull().default(false),
 });
+
+/**
+ * Invite codes for ACCESS_MODE "invite" (app/lib/invites.server.ts). The owner makes and revokes them in /admin.
+ * Only a hash of the code is stored: the link is shown once, when it is made.
+ */
+export const invite = sqliteTable("invite", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  /** SHA-256 of the code, hex. */
+  codeHash: text("code_hash").notNull().unique(),
+  /** The owner's note on who it's for, e.g. "Replies to the first note". Never shown to invitees. */
+  label: text("label").notNull(),
+  /** The code's first characters, so the owner can tell links apart in /admin. */
+  hint: text("hint").notNull(),
+  /** How many accounts the code may create. */
+  maxUses: integer("max_uses").notNull(),
+  uses: integer("uses").notNull().default(0),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+  revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});

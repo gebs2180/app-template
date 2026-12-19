@@ -31,7 +31,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const redirectTo = safeRedirectPath(url.searchParams.get("redirectTo"));
   if (await getOptionalUser(request, context)) throw redirect(redirectTo);
   const notice = NOTICES[url.searchParams.get("notice") ?? ""] ?? null;
-  return { redirectTo, notice, publicSignup: getApp(context).config.features.publicSignup };
+  return { redirectTo, notice, publicSignup: getApp(context).config.features.access === "open" };
 }
 
 export default function SignIn({ loaderData }: Route.ComponentProps) {

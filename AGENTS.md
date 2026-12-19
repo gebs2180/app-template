@@ -194,27 +194,40 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 
 ## Landing-page stack
 
-A new app starts as a landing page that tests demand. Three switches in `wrangler.jsonc` `vars` (every
-environment), all `"true"` by default and validated by `parseConfig`:
+A new app starts as a landing page that tests demand, or as a small first version that people are invited into.
+Three switches in `wrangler.jsonc` `vars` (every environment), validated by `parseConfig`:
 
-- `WAITLIST_ENABLED`: the stack. The home page (`app/routes/home.tsx`) shows a waitlist form saved by
+- `WAITLIST_ENABLED` (`"true"` by default): the stack. The home page (`app/routes/home.tsx`) shows a waitlist form saved by
   `app/lib/waitlist.server.ts` (honeypot, validation, D1 rate limits per network and overall in
   `rate-limit.server.ts`, then Turnstile when configured); `workers/handler.ts` counts home page views by UTC day and
   `utm_source` (`page-views.server.ts`, `traffic.ts`), without cookies; `/admin` and `/admin/waitlist.csv` show
   both to the owner. Deployed, it needs the `ADMIN_EMAILS` and `TURNSTILE_SECRET_KEY` secrets and the
   `TURNSTILE_SITE_KEY` var. Off, the app reads none of them: drop the two secrets from `secrets.required` too.
-- `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED`: a landing page sets them to `"false"`; sign-up then answers 404 (page and
-  API) and the dashboard hides and refuses checkout. The MVP turns them on and the stack off.
-- `/admin`: `requireAdmin` (`app/lib/admin.server.ts`) in every loader AND action: signed in, the stack on, and a
-  confirmed address listed in `ADMIN_EMAILS`; anyone else gets 404. The owner's account comes from
-  `npm run admin:create` while sign-up is off. The CSV export defuses cells that spreadsheets would run as formulas.
+- `ACCESS_MODE` (`"open"` by default; replaced `PUBLIC_SIGNUP`, which `parseConfig` now refuses): who may create an
+  account. `"open"`: anyone. `"closed"`: sign-up answers 404 (page and API). `"invite"`: sign-up needs a valid code
+  from `/admin` (`app/lib/invites.server.ts`, table `invite`): Better Auth's `hooks.before` on `/sign-up/email`
+  refuses a bad code before the email lookup, and `databaseHooks.user.create.before` claims one use atomically, so
+  the browser can't skip either. Codes are 26 characters, stored as a SHA-256 hash, single- or multi-use (1 to
+  100), expire (1 to 90 days), revocable, and guessed only at sign-up's rate limit. The link
+  (`/sign-up?invite=<code>`) is shown once. "Create account" links show only while `"open"`. Existing accounts sign
+  in in every mode. After the address is confirmed, every new account gets a welcome email (`welcomeEmail`,
+  `afterEmailVerification`). A landing page uses `"closed"`, a first version `"invite"`.
+- `CHECKOUT_ENABLED` (`"true"` by default): off, the dashboard hides and refuses checkout. A landing page and a
+  first version turn it off.
+- `/admin`: `requireAdmin` (`app/lib/admin.server.ts`) in every loader AND action: /admin exists (the stack on, or
+  `ACCESS_MODE` `"invite"`: `adminPagesOn`), the user is signed in, and a confirmed address listed in
+  `ADMIN_EMAILS`; anyone else gets 404. It shows the waitlist while the stack is on and the invites while sign-up is
+  by invite. Deployed, `ADMIN_EMAILS` is required whenever /admin exists. The owner's account comes from
+  `npm run admin:create` while sign-up isn't open. The CSV export defuses cells that spreadsheets would run as
+  formulas.
 - The privacy note on the home page promises what the code stores: change them together. Replace the template copy
   (`WAITLIST_QUESTION` in `app/lib/waitlist.ts`, the home page text) before a page goes out. Keep the "who runs this"
   line under the form (`app/components/who-runs-this.tsx`): every test page carries it.
 - Traffic sources (`app/lib/traffic.ts`): `ads`, plus the channels of the lab's tracked links
   (`autoshed.app/go/<channel>/<campaign>`): `direct-note`, `host`, `group`, `intro`, `social`. Any other
   `utm_source` is `other`, none is `none`. The column is plain text, so adding a source needs no migration.
-- Tests run with every switch on (`vitest.config.ts`); `test/workers/landing.test.ts` switches them off.
+- Tests run with every switch on and `ACCESS_MODE` `"open"` (`vitest.config.ts`); `test/workers/landing.test.ts`
+  and `test/workers/access-mode.test.ts` change them.
 
 ## Security and operations
 
@@ -352,6 +365,9 @@ environment), all `"true"` by default and validated by `parseConfig`:
   data collection off and events scrubbed; `Reply-To: SUPPORT_EMAIL`; the maintenance banner as a secret so it needs
   no code deploy; email alerts, counter and daily summary on the app's own Resend; the CI migration guard. Which
   Sentry account and the support promise are Zach's (queue G2, G3). (Session, 2026-12-15)
+- `ACCESS_MODE` (`open`, `invite`, `closed`) replaces `PUBLIC_SIGNUP`, with invite codes checked inside Better Auth
+  and made in `/admin`, and a welcome email after verification (app-first review, section 5, row 2). The template
+  default stays `"open"`; each app's mode is Zach's call. (Session, 2026-12-18)
 - Held majors: TypeScript 7 until typescript-eslint supports it, ESLint 10 until eslint-plugin-jsx-a11y does, and
   `@types/node` follows the Node runtime major (24). (Zach, 2026-12-04)
 - CI deploys the preview after every merge to `main`, with one long-lived Cloudflare API token per app repository

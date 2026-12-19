@@ -1,13 +1,27 @@
-/** Owner only: how the landing page is doing, and who is on the waitlist. */
+/** Owner only: how the landing page is doing and who is on the waitlist; invite codes while sign-up is by invite. */
 import { eq } from "drizzle-orm";
-import { data, Form } from "react-router";
+import { data, Form, useNavigation } from "react-router";
 import { z } from "zod";
 
+import { FormAlert } from "~/components/form-alert";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
+import { Input } from "~/components/ui/input";
 import { waitlist } from "~/db/schema";
 import { listWaitlist, requireAdmin, statsBySource } from "~/lib/admin.server";
 import { getApp } from "~/lib/app-context.server";
 import { formText } from "~/lib/forms";
+import {
+  createInvite,
+  inviteLink,
+  inviteStatus,
+  listInvites,
+  SHOWN_INVITES,
+  NewInviteInput,
+  revokeInvite,
+} from "~/lib/invites.server";
+import { INVITE_LIMITS } from "~/lib/invites";
 import { log } from "~/lib/log.server";
 import { site } from "~/lib/site";
 
@@ -19,26 +33,80 @@ export function meta(_: Route.MetaArgs) {
 
 const SHOWN_ROWS = 200;
 
-const DeleteInput = z.object({ intent: z.literal("delete"), id: z.string().min(1).max(64) });
+const RowId = z.string().min(1).max(64);
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   await requireAdmin(request, context);
-  const { db } = getApp(context);
-  const [stats, rows] = await Promise.all([statsBySource(db), listWaitlist(db, SHOWN_ROWS)]);
-  return { stats, rows };
+  const { db, config } = getApp(context);
+  const [waitlistData, invites] = await Promise.all([
+    config.features.waitlist
+      ? Promise.all([statsBySource(db), listWaitlist(db, SHOWN_ROWS)]).then(([stats, rows]) => ({ stats, rows }))
+      : null,
+    config.features.access === "invite" ? listInvites(db) : null,
+  ]);
+  const now = Date.now();
+  return {
+    waitlist: waitlistData,
+    invites: invites?.map((row) => ({ ...row, status: inviteStatus(row, now) })) ?? null,
+    invitesCapped: (invites?.length ?? 0) >= SHOWN_INVITES,
+  };
 }
+
+type ActionResult =
+  | { intent: "create-invite"; error: string | null; link: string | null; label?: string }
+  | { intent: string | null; error: string | null; link?: undefined };
 
 export async function action({ request, context }: Route.ActionArgs) {
   await requireAdmin(request, context);
   const { db, config } = getApp(context);
   // Other apps on sibling subdomains are "same site", so the cookie alone doesn't prove the form was ours.
-  if (request.headers.get("Origin") !== config.appUrl) return data({ error: "Wrong origin." }, { status: 403 });
+  if (request.headers.get("Origin") !== config.appUrl) {
+    return data<ActionResult>({ intent: null, error: "Wrong origin." }, { status: 403 });
+  }
   const form = await request.formData();
-  const parsed = DeleteInput.safeParse({ intent: formText(form, "intent"), id: formText(form, "id") });
-  if (!parsed.success) return data({ error: "Unknown action." }, { status: 400 });
-  await db.delete(waitlist).where(eq(waitlist.id, parsed.data.id));
-  log.info("waitlist.deleted");
-  return { error: null };
+  const intent = formText(form, "intent");
+  const notFound = data<ActionResult>({ intent, error: "Not available." }, { status: 404 });
+
+  switch (intent) {
+    case "delete": {
+      if (!config.features.waitlist) return notFound;
+      const id = RowId.safeParse(formText(form, "id"));
+      if (!id.success) return data<ActionResult>({ intent, error: "Unknown row." }, { status: 400 });
+      await db.delete(waitlist).where(eq(waitlist.id, id.data));
+      log.info("waitlist.deleted");
+      return { intent, error: null } satisfies ActionResult;
+    }
+    case "create-invite": {
+      if (config.features.access !== "invite") return notFound;
+      const parsed = NewInviteInput.safeParse({
+        label: formText(form, "label"),
+        maxUses: formText(form, "maxUses"),
+        days: formText(form, "days"),
+      });
+      if (!parsed.success) {
+        const error = parsed.error.issues[0]?.message ?? "Check the fields.";
+        return data<ActionResult>({ intent, error, link: null }, { status: 400 });
+      }
+      const { id, code } = await createInvite(db, parsed.data);
+      log.info("invite.created", { inviteId: id, maxUses: parsed.data.maxUses, days: parsed.data.days });
+      return {
+        intent,
+        error: null,
+        link: inviteLink(config.appUrl, code),
+        label: parsed.data.label,
+      } satisfies ActionResult;
+    }
+    case "revoke-invite": {
+      if (config.features.access !== "invite") return notFound;
+      const id = RowId.safeParse(formText(form, "id"));
+      if (!id.success) return data<ActionResult>({ intent, error: "Unknown invite." }, { status: 400 });
+      await revokeInvite(db, id.data);
+      log.info("invite.revoked", { inviteId: id.data });
+      return { intent, error: null } satisfies ActionResult;
+    }
+    default:
+      return data<ActionResult>({ intent, error: "Unknown action." }, { status: 400 });
+  }
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -47,20 +115,189 @@ function rate(signups: number, views: number): string {
   return views === 0 ? "–" : `${((signups / views) * 100).toFixed(1)}%`;
 }
 
-export default function Admin({ loaderData }: Route.ComponentProps) {
-  const { stats, rows } = loaderData;
+export default function Admin({ loaderData, actionData }: Route.ComponentProps) {
+  return (
+    <div className="flex flex-col gap-8 py-8 sm:py-12">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-3xl font-semibold tracking-tight">Admin</h1>
+        <p className="max-w-2xl text-muted-foreground">Only the owner sees this page.</p>
+      </header>
+      {loaderData.invites ? (
+        <Invites invites={loaderData.invites} capped={loaderData.invitesCapped} actionData={actionData} />
+      ) : null}
+      {loaderData.waitlist ? <Waitlist stats={loaderData.waitlist.stats} rows={loaderData.waitlist.rows} /> : null}
+    </div>
+  );
+}
+
+type LoaderData = Route.ComponentProps["loaderData"];
+
+function Invites({
+  invites,
+  capped,
+  actionData,
+}: {
+  invites: NonNullable<LoaderData["invites"]>;
+  capped: boolean;
+  actionData: Route.ComponentProps["actionData"];
+}) {
+  const navigation = useNavigation();
+  const creating = navigation.state !== "idle" && navigation.formData?.get("intent") === "create-invite";
+  const created = actionData?.intent === "create-invite" ? actionData : null;
+  const cell = "px-3 py-2 text-left";
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="invites-heading">
+      <div className="flex flex-col gap-1">
+        <h2 id="invites-heading" className="text-xl font-semibold">
+          Invites
+        </h2>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          Sign-up is by invite. Make a link for each person or group you invite. The link is shown once: copy it now. A
+          use counts when someone signs up with it, before they confirm their email.
+        </p>
+      </div>
+
+      {created?.link ? (
+        <FormAlert tone="success" title={`Invite link for ${created.label ?? "your invite"}`}>
+          <Input
+            aria-label="Invite link"
+            readOnly
+            value={created.link}
+            className="mt-2 font-mono text-sm"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </FormAlert>
+      ) : null}
+
+      <Form method="post" className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
+        <input type="hidden" name="intent" value="create-invite" />
+        {created?.error ? <FormAlert tone="error" title={created.error} /> : null}
+        <FieldGroup className="grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
+          <Field>
+            <FieldLabel htmlFor="invite-label">Who it&apos;s for</FieldLabel>
+            <Input id="invite-label" name="label" required maxLength={INVITE_LIMITS.labelMax} autoComplete="off" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="invite-uses">Accounts it can create</FieldLabel>
+            <Input
+              id="invite-uses"
+              name="maxUses"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={INVITE_LIMITS.maxUsesMax}
+              defaultValue={INVITE_LIMITS.defaultUses}
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="invite-days">Days it works</FieldLabel>
+            <Input
+              id="invite-days"
+              name="days"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={INVITE_LIMITS.daysMax}
+              defaultValue={INVITE_LIMITS.defaultDays}
+              required
+            />
+          </Field>
+        </FieldGroup>
+        <Button type="submit" className="self-start" disabled={creating}>
+          {creating ? "Making the link…" : "Make an invite link"}
+        </Button>
+      </Form>
+
+      {invites.length === 0 ? (
+        <p className="text-muted-foreground">No invites yet.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className={`${cell} font-medium`}>
+                  For
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Code starts
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Used
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Works until
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Status
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {invites.map((row) => (
+                <tr key={row.id} className="border-b border-border last:border-0">
+                  <th scope="row" className={`${cell} font-medium break-all`}>
+                    {row.label}
+                  </th>
+                  <td className={`${cell} font-mono`}>{row.hint}…</td>
+                  <td className={`${cell} tabular-nums`}>
+                    {row.uses} of {row.maxUses}
+                  </td>
+                  <td className={cell}>{dateFormat.format(row.expiresAt)} UTC</td>
+                  <td className={cell}>
+                    <Badge variant={row.status === "active" ? "default" : "outline"}>{row.status}</Badge>
+                  </td>
+                  <td className={cell}>
+                    {row.status === "active" ? (
+                      <Form
+                        method="post"
+                        onSubmit={(event) => {
+                          if (!window.confirm(`Revoke the invite for ${row.label}?`)) event.preventDefault();
+                        }}
+                      >
+                        <input type="hidden" name="intent" value="revoke-invite" />
+                        <input type="hidden" name="id" value={row.id} />
+                        <Button
+                          type="submit"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Revoke the invite for ${row.label}`}
+                        >
+                          Revoke
+                        </Button>
+                      </Form>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {capped ? <p className="text-sm text-muted-foreground">Showing the newest {invites.length} invites.</p> : null}
+    </section>
+  );
+}
+
+function Waitlist({
+  stats,
+  rows,
+}: {
+  stats: NonNullable<LoaderData["waitlist"]>["stats"];
+  rows: NonNullable<LoaderData["waitlist"]>["rows"];
+}) {
   const views = stats.reduce((total, row) => total + row.views, 0);
   const signups = stats.reduce((total, row) => total + row.signups, 0);
   const cell = "px-3 py-2 text-right tabular-nums";
   return (
-    <div className="flex flex-col gap-8 py-8 sm:py-12">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-3xl font-semibold tracking-tight">Waitlist admin</h1>
-        <p className="max-w-2xl text-muted-foreground">
-          Views are home page loads, not unique visitors. Bots, prefetches and your own signed-in visits aren&apos;t
-          counted.
-        </p>
-      </header>
+    <>
+      <p className="max-w-2xl text-muted-foreground">
+        Views are home page loads, not unique visitors. Bots, prefetches and your own signed-in visits aren&apos;t
+        counted.
+      </p>
 
       <section className="flex flex-col gap-3" aria-labelledby="sources-heading">
         <h2 id="sources-heading" className="text-xl font-semibold">
@@ -144,6 +381,6 @@ export default function Admin({ loaderData }: Route.ComponentProps) {
           <p className="text-sm text-muted-foreground">Showing the newest {rows.length}. The CSV has every row.</p>
         ) : null}
       </section>
-    </div>
+    </>
   );
 }
