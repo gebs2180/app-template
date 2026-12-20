@@ -13,7 +13,8 @@
     "app/lib/csv.ts"
   ],
   // Loaded only by the Better Auth CLI (it imports app code, which the cloudflare project typechecks).
-  "exclude": ["scripts/auth-schema.config.ts"],
+  // test/node/e2e-harness.test.ts imports e2e/harness/local-only.ts, so the e2e project typechecks it.
+  "exclude": ["scripts/auth-schema.config.ts", "test/node/e2e-harness.test.ts"],
   "compilerOptions": {
     "composite": true,
     "types": ["node"],

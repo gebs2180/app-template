@@ -1,0 +1,24 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "playwright.config.ts",
+    "vite.e2e.config.ts",
+    "e2e/**/*.ts",
+    // The owner-account SQL that scripts/create-admin.ts uses, reused to seed the run's local database.
+    "scripts/lib/admin-sql.ts",
+    "test/node/e2e-harness.test.ts"
+  ],
+  // The test-only Worker entry and its stub run in workerd: the cloudflare project typechecks them.
+  "exclude": ["e2e/harness/worker.ts", "e2e/harness/outbound.ts"],
+  "compilerOptions": {
+    "composite": true,
+    "types": ["node"],
+    // DOM for the script that e2e/fixtures.ts runs inside the page.
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true
+  }
+}

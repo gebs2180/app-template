@@ -98,6 +98,51 @@ jobs:
         if: failure()
         run: cat preview.log
 
+  # The critical journeys in a real browser (AGENTS.md, "End-to-end tests"). The command builds the app with a
+  # test-only entry, starts it with a local database and local stand-ins for Stripe, Resend and Turnstile, and
+  # needs no secret and no network beyond the installs below.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browser
+        id: browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      - name: Install Chromium
+        if: steps.browser.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+      # The browser's system libraries aren't in the cache.
+      - name: Install Chromium's system libraries
+        run: npx playwright install-deps chromium
+      - run: npm run e2e
+      # Traces of the failed tests, the HTML report and the local servers' logs. Test data only: every key is fake.
+      - name: Upload traces and logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results
+          path: |
+            .e2e/results/
+            .e2e/report/
+            .e2e/*.log
+          include-hidden-files: true
+          retention-days: 7
+
   # Deploys the preview environment after every other job passes on a push to main (docs/deploy.md, step 8a,
   # "Preview deploys from CI"; Zach, 2026-12-18). Preview only: the live environment stays a manual step for Zach,
   # and nothing here can reach it.

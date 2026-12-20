@@ -51,15 +51,16 @@ Restart `npm run dev` after editing `.dev.vars`. Live Stripe keys are refused ou
 
 ## Scripts
 
-| Script                                        | Purpose                                               |
-| --------------------------------------------- | ----------------------------------------------------- |
-| `dev`, `build`, `preview`                     | Develop, build, serve the build locally               |
-| `typecheck`, `lint`, `format`, `test`         | Quality checks (CI runs typecheck, lint, test, build) |
-| `smoke -- <url>`                              | Read-only checks against a running app                |
-| `db:generate`, `db:migrate:local`, `db:seed`  | Database changes and local data                       |
-| `db:migrate:preview`, `db:migrate:production` | Apply migrations remotely (Zach)                      |
-| `deploy:preview`, `deploy:production`         | Build for the environment and deploy (Zach)           |
-| `new-app -- <slug> "<Name>" "<description>"`  | Rename a fresh copy into a new app                    |
+| Script                                        | Purpose                                                |
+| --------------------------------------------- | ------------------------------------------------------ |
+| `dev`, `build`, `preview`                     | Develop, build, serve the build locally                |
+| `typecheck`, `lint`, `format`, `test`         | Quality checks (CI runs typecheck, lint, test, build)  |
+| `smoke -- <url>`                              | Read-only checks against a running app                 |
+| `e2e`                                         | The critical journeys in a browser, all local (CI too) |
+| `db:generate`, `db:migrate:local`, `db:seed`  | Database changes and local data                        |
+| `db:migrate:preview`, `db:migrate:production` | Apply migrations remotely (Zach)                       |
+| `deploy:preview`, `deploy:production`         | Build for the environment and deploy (Zach)            |
+| `new-app -- <slug> "<Name>" "<description>"`  | Rename a fresh copy into a new app                     |
 
 ## Environments
 
