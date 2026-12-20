@@ -323,8 +323,8 @@ agent runs", PR #149, item 2.)
 
 ### What runs, and when
 
-The `deploy preview` job in `.github/workflows/ci.yml` runs after `typecheck`, `lint`, `test` and `build` all pass
-for a push to `main` in a `gebs2180` repository. Never for a pull request, a fork or by hand. In order:
+The `deploy preview` job in `.github/workflows/ci.yml` runs after `typecheck`, `lint`, `test`, `build` and `e2e` all
+pass for a push to `main` in a `gebs2180` repository. Never for a pull request, a fork or by hand. In order:
 
 1. Skips, with a notice and a green check, when the repository has no `CLOUDFLARE_API_TOKEN` secret. GitHub also
    withholds secrets from a run whose actor is Dependabot, so such a run skips the same way: the next merge deploys.

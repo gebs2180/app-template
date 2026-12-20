@@ -30,7 +30,7 @@ describe("CI preview deploy (docs/deploy.md, 'Preview deploys from CI')", () => 
   it("is the last job and runs only after every check passes", () => {
     expect(deployJob.length).toBeGreaterThan(1);
     expect(deployJob.slice(1)).not.toMatch(/\n {2}[a-z-]+:\n/);
-    expect(deployJob).toContain("needs: [typecheck, lint, test, build]");
+    expect(deployJob).toContain("needs: [typecheck, lint, test, build, e2e]");
   });
 
   it("never deploys production, and nothing else can start a deploy", () => {

@@ -143,12 +143,12 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
-  # Deploys the preview environment after every other job passes on a push to main (docs/deploy.md, step 8a,
-  # "Preview deploys from CI"; Zach, 2026-12-18). Preview only: the live environment stays a manual step for Zach,
-  # and nothing here can reach it.
+  # Deploys the preview environment after every other job, e2e included, passes on a push to main (docs/deploy.md,
+  # step 8a, "Preview deploys from CI"; Zach, 2026-12-18). Preview only: the live environment stays a manual step for
+  # Zach, and nothing here can reach it.
   deploy-preview:
     name: deploy preview
-    needs: [typecheck, lint, test, build]
+    needs: [typecheck, lint, test, build, e2e]
     # Never from a pull request or a fork: only a push to main in one of the owner's own repositories.
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
