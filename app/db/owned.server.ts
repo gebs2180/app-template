@@ -17,7 +17,7 @@
  * System code that isn't acting for the signed-in user (the Stripe webhook, cron jobs, the owner's /admin counts)
  * uses `db` directly.
  */
-import { and, eq, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { SelectedFields, SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import type { Database } from "./client.server";
@@ -49,10 +49,14 @@ type UpdateValues<T extends OwnedTable> = Partial<Omit<T["$inferInsert"], "userI
 export function ownedBy(db: Database, userId: string) {
   if (!userId) throw new Error("ownedBy needs a user id");
 
-  /** `user_id = <user>`, plus the caller's own condition when there is one. */
+  /**
+   * `user_id = <user>`, plus the caller's own condition when there is one. The condition goes in parentheses of its
+   * own: Drizzle's `and` adds none, so a raw `sql` condition with an OR in it (`a or b`) would otherwise read as
+   * `(user_id = <user> and a) or b` and match other users' rows.
+   */
   const scope = (table: OwnedTable, where?: SQL): SQL => {
     const owner = eq(table.userId, userId);
-    return where ? (and(owner, where) as SQL) : owner;
+    return where ? (and(owner, sql`(${where})`) as SQL) : owner;
   };
 
   return {

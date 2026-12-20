@@ -8,6 +8,10 @@ import { describe, expect, it } from "vitest";
 
 import { csvCell, defuseCell, toCsv } from "../../app/lib/csv.ts";
 
+import { propertyRunFrom } from "./property-seed.ts";
+
+const propertyRun = propertyRunFrom(process.env);
+
 /** Characters a spreadsheet may treat as the start of a formula, or that hide one (tab, carriage return). */
 const DANGEROUS_STARTS = ["=", "+", "-", "@", "\uFF1D", "\uFF0B", "\uFF0D", "\uFF20", "\t", "\r"];
 
@@ -34,7 +38,7 @@ describe("CSV export properties", () => {
         // Leading whitespace doesn't hide a formula either.
         for (const start of DANGEROUS_STARTS) expect(cell.trimStart().startsWith(start) && cell !== "").toBe(false);
       }),
-      { numRuns: 2000 },
+      propertyRun(2000),
     );
   });
 
@@ -43,7 +47,7 @@ describe("CSV export properties", () => {
       fc.property(row, (cells) => {
         expect(parseCsv(`${cells.map(csvCell).join(",")}\r\n`)).toEqual([cells.map(defuseCell)]);
       }),
-      { numRuns: 2000 },
+      propertyRun(2000),
     );
   });
 
@@ -55,7 +59,7 @@ describe("CSV export properties", () => {
         expect(text.endsWith("\r\n")).toBe(true);
         expect(parseCsv(text)).toEqual(rows.map((cells) => cells.map(defuseCell)));
       }),
-      { numRuns: 500 },
+      propertyRun(500),
     );
   });
 
@@ -65,6 +69,7 @@ describe("CSV export properties", () => {
         const defused = defuseCell(value);
         expect(defused === value || defused === `'${value}`).toBe(true);
       }),
+      propertyRun(100),
     );
     expect(defuseCell("plain text")).toBe("plain text");
     expect(defuseCell("")).toBe("");
