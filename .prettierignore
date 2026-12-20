@@ -1,6 +1,7 @@
 # Generated or vendored files
 build/
 coverage/
+.e2e/
 .react-router/
 .wrangler/
 worker-configuration.d.ts

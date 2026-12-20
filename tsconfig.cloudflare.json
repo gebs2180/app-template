@@ -10,6 +10,9 @@
     "test/node/property-seed.ts",
     // Plain SQL builder, run against a real D1 in test/workers/admin.test.ts.
     "scripts/lib/admin-sql.ts",
+    // The end-to-end run's test-only Worker entry and its outbound stub (test/workers/e2e-harness.test.ts).
+    "e2e/harness/worker.ts",
+    "e2e/harness/outbound.ts",
     "worker-configuration.d.ts"
   ],
   "compilerOptions": {

@@ -19,6 +19,9 @@ stryker.log
 /.react-router/
 /build/
 
+# End-to-end run (npm run e2e): local databases, traces and the report
+/.e2e/
+
 # Cloudflare
 .mf
 .wrangler
