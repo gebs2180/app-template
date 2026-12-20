@@ -118,7 +118,7 @@
         // with CHECKOUT_ENABLED "false" and ACCESS_MODE "invite".
         "EARLY_ACCESS_BANNER": "false",
         // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
-        "TURNSTILE_SITE_KEY": "",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAG4aL14_8qdaz5fJ",
         // Reply-To on the app's email and the contact address in the page footer ("" turns both off).
         "SUPPORT_EMAIL": "support@autoshed.app",
         // One warning a day to ADMIN_EMAILS when this app has sent this many emails since midnight UTC.
