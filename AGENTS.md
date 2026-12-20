@@ -345,6 +345,9 @@ No retries are configured: a test that fails once has failed. On failure the tra
   allowlist is Zach's call.
 - **Accounts and servers**: make no changes to Zach's Cloudflare, Stripe, Resend or GitHub settings. Personal
   accounts only, nothing from an employer.
+- **Sign-in and users' data**: changing who can sign in or act as whom (the auth model, roles, owner scoping) and any
+  destructive change to a database that holds real users' data are Zach's calls. A session that needs one stops and
+  asks the Autoshed main session. (Zach, 2026-12-20)
 - **Deny rules**: `.claude/settings.json` stops Claude Code from reading `.env*` and `.dev.vars*` (not the `.example`
   files) and from running commands that deploy, roll back, change secrets, write to or export remote D1, write to R2
   or KV (local too) or Queues, migrate or create accounts on preview or production, change the Stripe account, or
