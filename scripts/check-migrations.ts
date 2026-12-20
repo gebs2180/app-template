@@ -71,6 +71,14 @@ export function statements(sql: string): string[] {
 
 export function findIssues(file: string, sql: string): Finding[] {
   if (ALLOW_MARKER.test(sql)) return [];
+  return findRisks(file, sql);
+}
+
+/**
+ * What findIssues flags, whether or not the file carries the migration-guard line. The owner-only paths gate
+ * (scripts/check-owner-paths.ts) uses it: the session that wrote a migration can write that line too.
+ */
+export function findRisks(file: string, sql: string): Finding[] {
   const findings: Finding[] = [];
   for (const statement of statements(sql)) {
     const upper = statement.toUpperCase();

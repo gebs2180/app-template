@@ -1,0 +1,46 @@
+name: Owner paths
+
+# The owner-only paths gate (AGENTS.md, "Owner-only files"; Zach, 2026-12-20). A pull request that touches a file
+# on .github/owner-paths.json fails this check until the owner has marked it with the label named there.
+#
+# Why pull_request_target, which CI otherwise never uses: a check that judges a pull request must not come from that
+# pull request. On this trigger GitHub takes the workflow file from main, and the checkout below takes main too, so
+# a pull request that edits this file, the script or the list is still judged by main's copies.
+#
+# What keeps that trigger safe here. It runs with this repository's token even for a fork, so:
+# - it never checks out, installs, builds or runs anything from the pull request. The script reads the list of
+#   changed files, and the text of changed migrations, through the API as data;
+# - nothing from the pull request (title, branch name, file names) is written into this file's commands. The script
+#   reads the event from GITHUB_EVENT_PATH;
+# - the token can read the repository and change a pull request's labels, nothing else, and there are no secrets.
+# test/node/ci-workflow.test.ts holds these properties.
+on:
+  pull_request_target:
+    # edited: a pull request pointed at main after it was opened against another branch is judged then.
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  # The ruleset on main requires this job by name. It has no `if`: a skipped job would count as a pass.
+  owner-paths:
+    name: owner-paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # No ref: the default for this trigger is the commit main is at, which is what must run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      # Needs no install: the script uses Node alone.
+      - name: Check for owner-only files
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/check-owner-paths-run.ts

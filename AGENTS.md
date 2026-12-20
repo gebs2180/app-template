@@ -262,7 +262,7 @@ Four switches in `wrangler.jsonc` `vars` (every environment), validated by `pars
   failed cron runs; a daily email counter (`email_send_count`) that warns at `EMAIL_DAILY_ALERT_AT`; a daily summary
   from the cron. No personal data or error messages in them. Send user mail through `getMailer`
   (`app/lib/mailer.server.ts`) so it is counted. A new job step gets a label and hint in `alerts.server.ts`.
-- CI deploys the preview: the `deploy preview` job in `.github/workflows/ci.yml` runs after the four checks pass on a
+- CI deploys the preview: the `deploy preview` job in `.github/workflows/ci.yml` runs after the other five jobs pass on a
   push to `main` (never a pull request or a fork, and nothing that reaches production), with the repository secret
   `CLOUDFLARE_API_TOKEN`. Without the secret it passes with a notice. It migrates, deploys through `check-deploy.ts`,
   smoke tests `env.preview.vars.APP_URL` and checks `/healthz`'s commit; deploys queue, never cancel. The token
@@ -355,6 +355,18 @@ No retries are configured: a test that fails once has failed. On failure the tra
   command text only: `sh -c`, scripts, `npx --yes wrangler`, `npm exec`, `git -C`, full binary paths, `Get-Content`
   and other tools get past them, so the rules above still apply. Rules load when a session starts. Changing the file
   is Zach's edit (sessions are denied it). `/code-review` follows `REVIEW.md`. (Zach, 2026-12-17)
+- **Owner-only files**: a pull request that touches a file on `.github/owner-paths.json` fails the `owner-paths`
+  check until Zach has read it and added the label `owner-approved`. The list: `.claude/**`, `.github/**`,
+  `REVIEW.md`, every `AGENTS.md` and `CLAUDE.md` (in any folder, in any letter case), `scripts/check-*.ts`,
+  `scripts/lib/is-main.ts`, `scripts/banned-terms.json`, the two tests that hold the workflows and this gate,
+  `stryker.config.json`; deleting or renaming a journey under `e2e/journeys/` or a
+  migration; and any migration that drops, renames or adds a `NOT NULL` column without a default, with or without a
+  `-- migration-guard:` line. Adding the label is Zach's and nobody else's: a session never adds, removes or
+  recreates it, and when its PR needs it, it says so in its report and waits. The mark covers the commits it was
+  given to: a new commit removes it. The check runs from `main`'s copy
+  (`.github/workflows/owner-paths.yml`, `scripts/check-owner-paths.ts`), so a pull request can't change how it is
+  judged. Keep such changes in a PR of their own where you can, so ordinary work doesn't wait.
+  [docs/deploy.md](docs/deploy.md), "Owner-only files". (Zach, 2026-12-20)
 - **Git**: never push to `main`. Branch, open a PR with `--body-file`, turn on auto-merge
   (`gh pr merge <n> --merge --auto`). Run `/code-review` on the diff before committing: high for auth, money and
   security changes.
@@ -397,7 +409,9 @@ No retries are configured: a test that fails once has failed. On failure the tra
 6. Production follows the same steps with `--env production` and the `:production` scripts, after setting its
    database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
    `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
-7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test`, `build` and `e2e`. Then he runs
+7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test`, `build` and `e2e` and the
+   `owner-paths` check, and creates the `owner-approved` label ([docs/deploy.md](docs/deploy.md), "Owner-only
+   files"). Then he runs
    `node scripts/check-repo.mjs <repo>` in `C:\Users\chief\projects\autonomy` and fixes what it lists (auto-merge
    allowed, head branches deleted on merge, the required checks, force pushes and deletion blocked). It only reads.
 8. An app that is dropped gets torn down: [docs/deploy.md](docs/deploy.md), "Tear down".
