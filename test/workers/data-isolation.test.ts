@@ -13,7 +13,7 @@
  * Adding a user-owned table: add it to USER_OWNED_TABLES, then give it an entry here with a sample row, a change
  * and a check through the routes that use it.
  */
-import { eq, getTableName, is } from "drizzle-orm";
+import { eq, getTableName, is, sql } from "drizzle-orm";
 import { getTableConfig, type SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
@@ -218,6 +218,31 @@ describe("data isolation", () => {
       expect(await readRow(table, rowId)).toMatchObject(spec.change);
       await alices.delete(table, byId(table, rowId));
       expect(await readRow(table, rowId)).toBeUndefined();
+    });
+
+    it("B can't reach A's rows with a raw condition that has an OR in it", async () => {
+      // Found by owner-scoping.property.test.ts: joined to the scope without parentheses, `<x> or id = <A's row>`
+      // reads as `(user_id = B and <x>) or id = <A's row>`.
+      const [alice, bob] = [await newUser(), await newUser()];
+      const row = spec.row(alice.id);
+      const rowId = row.id;
+      await insertRow(table, row);
+      const before = await readRow(table, rowId);
+      const { app } = createAppContext();
+      const bobs = ownedBy(app.db, bob.id);
+      const id = (table as unknown as { id: SQLiteColumn }).id;
+      const rawOr = sql`${id} = ${"no-such-row"} or ${id} = ${rowId}`;
+
+      expect(await bobs.select(table, { userId: table.userId }, rawOr)).toEqual([]);
+      await bobs.update(table, spec.change, rawOr);
+      expect(await readRow(table, rowId)).toEqual(before);
+      await bobs.delete(table, rawOr);
+      expect(await readRow(table, rowId)).toEqual(before);
+
+      // A's own call with the same condition finds the row, so the checks above aren't vacuous.
+      expect(await ownedBy(app.db, alice.id).select(table, { userId: table.userId }, rawOr)).toEqual([
+        { userId: alice.id },
+      ]);
     });
 
     it("B can't plant rows in A's account or take A's rows", async () => {

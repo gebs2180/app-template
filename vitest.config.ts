@@ -28,6 +28,12 @@ const TEST_VARS = {
   TURNSTILE_SITE_KEY: "",
 };
 
+/** The property tests' seed and replay path (test/workers/property.ts), passed through when set. */
+const PROPERTY_TEST_VARS = {
+  FAST_CHECK_SEED: process.env.FAST_CHECK_SEED ?? "",
+  FAST_CHECK_PATH: process.env.FAST_CHECK_PATH ?? "",
+};
+
 export default defineConfig({
   test: {
     // Show console output only for failing tests.
@@ -45,6 +51,7 @@ export default defineConfig({
               bindings: {
                 ...TEST_SECRETS,
                 ...TEST_VARS,
+                ...PROPERTY_TEST_VARS,
                 TEST_MIGRATIONS: await readD1Migrations("./migrations"),
               },
             },
