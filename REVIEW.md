@@ -22,3 +22,5 @@ so a pattern let through here ships in every app. Decided by Zach, 2026-12-17.
 - Skip `package-lock.json`, generated files (`migrations/meta/`, `app/db/auth-schema.ts`, `worker-configuration.d.ts`)
   and what CI already checks (typecheck, lint, Prettier, tests, build, migration guard, banned terms).
 - Style, naming and wording are Nits. Report five at most; drop the rest.
+
+<!-- owner-paths live check: not for merge -->
