@@ -40,6 +40,9 @@ Counterexample: [...]
 Cause: call 0: delete on note, condition none: another user's rows: expected ... to deeply equal ...
 ```
 
+Shrinking stops after 60 seconds (`PROPERTY_TIME_LIMIT_MS`), so a case that is slow to shrink is reported as far as
+it got, not lost to the test's timeout.
+
 Run only that case again by passing both values back, with `-t` naming the failing test (the path belongs to one
 property, so don't apply it to the others in the file):
 

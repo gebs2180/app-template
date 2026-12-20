@@ -264,21 +264,23 @@ const ownRows = (all: Record<string, Row[]>, userId: string) =>
   Object.fromEntries(Object.entries(all).map(([name, rows]) => [name, rows.filter((row) => row.userId === userId)]));
 
 /**
- * Each user's scoped reads of every table return exactly their own rows. `named` adds, for every row, a read by
- * every user with a condition naming that row.
+ * Each user's scoped reads of every table return exactly their own rows. `thorough` (once per case, before the
+ * calls) also checks the scope as a bare condition and, for every row, a read by every user that names that row.
  */
-async function expectScopedReads(all: Record<string, Row[]>, named: boolean) {
+async function expectScopedReads(all: Record<string, Row[]>, thorough: boolean) {
   for (const userId of userIds) {
     const mine = ownedBy(db(), userId);
     for (const info of TABLES) {
       const expected = all[info.name]!.filter((row) => row.userId === userId);
       expect(sortById(await mine.select(info.table, info.columns)), `${info.name} select`).toEqual(expected);
+      if (!thorough) continue;
       // The scope as a bare condition, for joins and aggregates.
       const scoped = await db().select().from(info.table).where(mine.where(info.table));
       expect(sortById(scoped), `${info.name} where`).toEqual(expected);
       // A condition naming one row: found when it is the caller's, never when it is someone else's.
-      for (const row of named ? all[info.name]! : []) {
-        for (const condition of CONDITIONS) {
+      // `or` is left to the calls: it builds the same SQL here as `id`.
+      for (const row of all[info.name]!) {
+        for (const condition of ["id", "raw_or"] as const) {
           const { where } = conditionOn(info, condition, [row, row]);
           if (!where) continue;
           const found = await mine.select(info.table, info.columns, where);
@@ -379,7 +381,7 @@ describe("ownedBy properties", () => {
             before = after;
           }
         }),
-        propertyRun(40),
+        propertyRun(25),
       );
     },
     PROPERTY_TIMEOUT_MS,

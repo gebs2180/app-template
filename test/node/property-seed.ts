@@ -22,6 +22,13 @@ export const FIXED_SEED = 20261219;
  */
 export const PROPERTY_TIMEOUT_MS = 120_000;
 
+/**
+ * How long one property may run and shrink. After this, fast-check stops and reports the smallest failing case it
+ * has so far, well before Vitest's timeout would end the test with no counterexample at all. A property that
+ * hasn't failed by then fails as interrupted: it is far too slow.
+ */
+export const PROPERTY_TIME_LIMIT_MS = 60_000;
+
 /** The seed for a FAST_CHECK_SEED value: the fixed one when unset, a new one for "random". */
 export function seedFrom(raw: string | undefined, random: () => number = () => Date.now() % 2 ** 31): number {
   const value = raw?.trim() ?? "";
@@ -44,8 +51,15 @@ export function propertyRunFrom(settings: { FAST_CHECK_SEED?: string; FAST_CHECK
       seed,
       numRuns,
       ...(path ? { path } : {}),
+      interruptAfterTimeLimit: PROPERTY_TIME_LIMIT_MS,
+      markInterruptAsFailure: true,
       reporter(details) {
         if (!details.failed) return;
+        if (details.interrupted && details.counterexample === null) {
+          throw new Error(
+            `Property stopped after ${PROPERTY_TIME_LIMIT_MS / 1000} seconds and ${details.numRuns} of ${numRuns} cases, with no failure found (seed ${details.seed}).`,
+          );
+        }
         const found = `seed ${details.seed}, path "${details.counterexamplePath ?? ""}"`;
         const replay = `FAST_CHECK_SEED=${details.seed} FAST_CHECK_PATH=${details.counterexamplePath ?? ""}`;
         const cause = details.errorInstance instanceof Error ? details.errorInstance : undefined;
