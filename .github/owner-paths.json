@@ -1,0 +1,21 @@
+{
+  "label": "owner-approved",
+  "paths": [
+    ".claude/**",
+    ".github/**",
+    "REVIEW.md",
+    "AGENTS.md",
+    "**/AGENTS.md",
+    "CLAUDE.md",
+    "**/CLAUDE.md",
+    "CLAUDE.local.md",
+    "**/CLAUDE.local.md",
+    "scripts/check-*.ts",
+    "scripts/lib/is-main.ts",
+    "scripts/banned-terms.json",
+    "test/node/ci-workflow.test.ts",
+    "test/node/owner-paths.test.ts",
+    "stryker.config.json"
+  ],
+  "removedOrRenamed": ["e2e/journeys/**", "migrations/**"]
+}

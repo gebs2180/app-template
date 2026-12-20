@@ -37,9 +37,9 @@ describe("CI preview deploy (docs/deploy.md, 'Preview deploys from CI')", () => 
     for (const file of readdirSync(workflowsDir)) {
       const text = withoutComments(readFileSync(join(workflowsDir, file), "utf8"));
       expect(text, file).not.toMatch(/:production|--env production|CLOUDFLARE_ENV=production|env\.production/);
-      expect(text, file).not.toMatch(
-        /workflow_dispatch|workflow_run|repository_dispatch|pull_request_target|schedule:/,
-      );
+      expect(text, file).not.toMatch(/workflow_dispatch|workflow_run|repository_dispatch|schedule:/);
+      // Only the owner-paths gate may run with the base repository's token on a pull request (its own tests, below).
+      if (file !== "owner-paths.yml") expect(text, file).not.toContain("pull_request_target");
     }
     expect(withoutComments(ci)).toMatch(/^on:\n {2}pull_request:\n {2}push:\n {4}branches: \[main\]\n/m);
   });
@@ -98,6 +98,47 @@ describe("CI preview deploy (docs/deploy.md, 'Preview deploys from CI')", () => 
       const text = readFileSync(join(workflowsDir, file), "utf8");
       for (const [, ref] of text.matchAll(/uses: [^@\s]+@(\S+)/g)) expect(ref, file).toMatch(/^[0-9a-f]{40}$/);
     }
+  });
+});
+
+describe("owner-only paths gate (AGENTS.md, 'Owner-only files')", () => {
+  const gate = withoutComments(readFileSync(join(workflowsDir, "owner-paths.yml"), "utf8"));
+
+  it("runs for every change to a pull request into main, from main's copy of the workflow", () => {
+    expect(gate).toMatch(
+      /^on:\n {2}pull_request_target:\n {4}types: \[opened, reopened, synchronize, edited, labeled, unlabeled\]\n {4}branches: \[main\]\n\n/m,
+    );
+    expect(gate.match(/pull_request_target/g)).toHaveLength(1);
+    expect(gate).not.toMatch(/^ {2}(pull_request|push|merge_group):/m);
+  });
+
+  it("reports as the one job named owner-paths, with no condition that could skip it into a pass", () => {
+    expect(gate.match(/^ {2}[a-z_-]+:\n/gm)).toEqual(["  pull_request_target:\n", "  owner-paths:\n"]);
+    expect(gate).toContain("\n  owner-paths:\n    name: owner-paths\n");
+    expect(gate).not.toMatch(/\bif:|continue-on-error|\|\| true/);
+  });
+
+  it("never checks out or runs the pull request's code", () => {
+    // The checkout takes the workflow's own commit, which for this trigger is main's.
+    expect(gate.match(/uses: /g)).toHaveLength(2);
+    expect(gate).toMatch(
+      /uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n/,
+    );
+    expect(gate).not.toMatch(/\bref:|repository:|refs\/pull|head_ref|head\.(sha|ref)|merge_commit/);
+    expect(gate).not.toMatch(/npm |npx |cache|git (fetch|checkout|pull|merge)|curl|gh /);
+    expect(gate.match(/^ {6}(?:- | {2})run: /gm)).toHaveLength(1);
+    expect(gate).toContain("run: node scripts/check-owner-paths-run.ts\n");
+  });
+
+  it("puts nothing from the pull request into the workflow text, and holds no secret", () => {
+    expect(gate.match(/\$\{\{[^}]*\}\}/g)).toEqual(["${{ github.token }}"]);
+    expect(gate).not.toMatch(/secrets\.|environment:|id-token/);
+  });
+
+  it("has a read-only token, plus the one permission that removes a stale label", () => {
+    expect(gate).toMatch(/^permissions: \{\}\n/m);
+    expect(gate).toMatch(/\n {4}permissions:\n {6}contents: read\n {6}pull-requests: write\n {4}[a-z-]+:/);
+    expect(gate.match(/permissions:/g)).toHaveLength(2);
   });
 });
 

@@ -417,6 +417,63 @@ above, store it with the same `gh secret set --env preview` command, update the 
 the last `main` run. Delete the old token in the dashboard. If a token may have leaked, delete it in the dashboard
 first: that stops it at once.
 
+## 8b. Owner-only files (Zach)
+
+Some files decide how every pull request is judged: the workflows, the review guide, the rules in `AGENTS.md`, the
+deny rules, the check scripts. A pull request that touches one fails the `owner-paths` check until Zach has marked
+it (AGENTS.md, "Owner-only files"; Zach, 2026-12-20). The list is `.github/owner-paths.json`.
+
+### Once per repository
+
+In the repository's folder, in this order:
+
+1. Create the label that is the mark:
+
+   ```powershell
+   gh label create owner-approved --color B60205 --description "The owner has read this pull request's owner-only changes"
+   ```
+
+2. Open any pull request and confirm a check named `owner-paths` reports on it. A required check that never reports
+   blocks every pull request.
+3. Apply the ruleset on `main`, which requires `typecheck`, `lint`, `test`, `build`, `e2e` and `owner-paths`.
+   `docs/ops/main-ruleset.json` is the whole ruleset. For a repository that has none yet:
+
+   ```powershell
+   gh api --method POST "repos/{owner}/{repo}/rulesets" --input docs/ops/main-ruleset.json
+   ```
+
+   For one that has a ruleset, replace it by its id (listed by `gh api "repos/{owner}/{repo}/rulesets"`), with
+   `--method PUT` and `rulesets/` followed by the id. `gh` fills in `{owner}` and `{repo}` from the folder.
+
+4. Add deny rules for the label commands to `.claude/settings.json` (Zach's edit; sessions are denied it), so a
+   session doesn't add the mark by accident. They match command text only, like every deny rule.
+
+A pull request opened before step 3 has no `owner-paths` result. Push a commit to it, or close and reopen it.
+
+### Marking a pull request
+
+The failed check lists the owner-only files. Read those changes, then add the label `owner-approved` on the pull
+request's page, or:
+
+```powershell
+gh pr edit --add-label owner-approved
+```
+
+run on the pull request's branch. The check runs again and passes, and auto-merge takes over.
+
+- The mark covers the commits it was given to. A new commit, or a new base branch, removes the label and the check
+  fails again.
+- Only the run started by adding the label passes. If the check runs again for another reason (the description was
+  edited, another label changed) it fails, with the label still showing: remove the label and add it again.
+- Only a label added by the repository's owner counts.
+
+### Limits
+
+Every session acts on GitHub as Zach, so a session could add the label itself. The gate stops the accidental case:
+a well-meant change that rewrites a rule or a check inside an ordinary pull request. It is not proof against a
+session that sets out to get past it. A separate GitHub identity for build agents, with code-owner review, comes
+before the first builder pilot (autonomy `docs/decisions.md`, 2026-12-20).
+
 ## 9. Live logs (anyone signed in)
 
 ```powershell
