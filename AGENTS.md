@@ -397,7 +397,7 @@ No retries are configured: a test that fails once has failed. On failure the tra
 6. Production follows the same steps with `--env production` and the `:production` scripts, after setting its
    database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
    `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
-7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`. Then he runs
+7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test`, `build` and `e2e`. Then he runs
    `node scripts/check-repo.mjs <repo>` in `C:\Users\chief\projects\autonomy` and fixes what it lists (auto-merge
    allowed, head branches deleted on merge, the required checks, force pushes and deletion blocked). It only reads.
 8. An app that is dropped gets torn down: [docs/deploy.md](docs/deploy.md), "Tear down".

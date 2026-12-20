@@ -58,6 +58,9 @@ describe("the end-to-end harness stays out of deploys", () => {
     const ci = read(".github/workflows/ci.yml");
     const deployJob = ci.slice(ci.indexOf("\n  deploy-preview:"));
     expect(deployJob.length).toBeGreaterThan(1);
-    expect(deployJob).not.toMatch(/e2e/i);
+    // The job waits for the e2e job (its needs line) and mentions the harness nowhere else: no step, script or config.
+    const needs = "\n    needs: [typecheck, lint, test, build, e2e]\n";
+    expect(deployJob.split(needs)).toHaveLength(2);
+    expect(deployJob.replace(needs, "\n")).not.toMatch(/e2e/i);
   });
 });
