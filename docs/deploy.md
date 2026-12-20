@@ -427,15 +427,28 @@ it (AGENTS.md, "Owner-only files"; Zach, 2026-12-20). The list is `.github/owner
 
 In the repository's folder, in this order:
 
-1. Create the label that is the mark:
+1. Allow the workflow's trigger. GitHub blocks `pull_request_target` in public repositories unless an Actions policy
+   allows it; until then every run of the workflow ends in "Startup failure" and no check reports. The policy in
+   `docs/ops/actions-policy-owner-paths.json` allows that one event for that one workflow file, and leaves every
+   other workflow under GitHub's default:
+
+   ```powershell
+   gh api --method POST "repos/{owner}/{repo}/actions/policies" -H "X-GitHub-Api-Version: 2026-03-10" --input docs/ops/actions-policy-owner-paths.json
+   ```
+
+   The same by hand: Settings, Actions, Policies, new policy; target the workflow path
+   `.github/workflows/owner-paths.yml`; under "Restrict events" allow `pull_request_target` only; enforcement
+   Active. `gh` fills in `{owner}` and `{repo}` from the folder.
+
+2. Create the label that is the mark:
 
    ```powershell
    gh label create owner-approved --color B60205 --description "The owner has read this pull request's owner-only changes"
    ```
 
-2. Open any pull request and confirm a check named `owner-paths` reports on it. A required check that never reports
+3. Open any pull request and confirm a check named `owner-paths` reports on it. A required check that never reports
    blocks every pull request.
-3. Apply the ruleset on `main`, which requires `typecheck`, `lint`, `test`, `build`, `e2e` and `owner-paths`.
+4. Apply the ruleset on `main`, which requires `typecheck`, `lint`, `test`, `build`, `e2e` and `owner-paths`.
    `docs/ops/main-ruleset.json` is the whole ruleset. For a repository that has none yet:
 
    ```powershell
@@ -443,12 +456,12 @@ In the repository's folder, in this order:
    ```
 
    For one that has a ruleset, replace it by its id (listed by `gh api "repos/{owner}/{repo}/rulesets"`), with
-   `--method PUT` and `rulesets/` followed by the id. `gh` fills in `{owner}` and `{repo}` from the folder.
+   `--method PUT` and `rulesets/` followed by the id.
 
-4. Add deny rules for the label commands to `.claude/settings.json` (Zach's edit; sessions are denied it), so a
+5. Add deny rules for the label commands to `.claude/settings.json` (Zach's edit; sessions are denied it), so a
    session doesn't add the mark by accident. They match command text only, like every deny rule.
 
-A pull request opened before step 3 has no `owner-paths` result. Push a commit to it, or close and reopen it.
+A pull request last changed before step 1 has no `owner-paths` result. Push a commit to it, or close and reopen it.
 
 ### Marking a pull request
 
