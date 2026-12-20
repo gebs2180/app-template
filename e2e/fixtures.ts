@@ -121,6 +121,21 @@ export const test = base.extend<Fixtures>({
     await use({ "CF-Connecting-IP": clientIp });
   },
 
+  // After `goto`, wait until React is attached. Clicks are held until then anyway (holdClicksUntilInteractive), but
+  // `fill` and `selectOption` don't click, and a field React controls drops what was typed before it attached.
+  page: async ({ page }, use) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (url, options) => {
+      const response = await goto(url, options);
+      await expect(
+        page.locator("html[data-e2e-interactive]"),
+        `${url} never became interactive: React didn't attach to its <main> (e2e/fixtures.ts)`,
+      ).toBeAttached();
+      return response;
+    };
+    await use(page);
+  },
+
   noNetwork: [
     async ({ context }, use) => {
       const refused: string[] = [];
