@@ -5,10 +5,12 @@
  *   npm run smoke -- https://my-app.autoshed.app
  *
  * Checks /healthz (Worker up, configuration valid, D1 answering), the home page and its security headers, that
- * the dashboard turns anonymous visitors away, and that the Stripe webhook refuses GET. Read-only: it never signs
+ * the dashboard turns anonymous visitors away, and that the Stripe webhook refuses GET. When the home page has the
+ * price click's "Choose plan", it must carry no payment link (scripts/lib/payment-links.ts). Read-only: it never signs
  * in or writes anything. Exits 1 if any check fails.
  */
 import { isMain } from "./lib/is-main.ts";
+import { paymentLinksIn } from "./lib/payment-links.ts";
 
 export interface SmokeOptions {
   fetch?: typeof fetch;
@@ -71,9 +73,11 @@ function checks(baseUrl: URL): { name: string; path: string; check: Check }[] {
       name: "GET / renders the home page with security headers",
       path: "/",
       check: async (response) => {
-        await response.body?.cancel();
+        const html = await response.text();
         if (response.status !== 200) return { problems: [`status ${response.status}, expected 200`] };
         const problems = headerProblems(response, https);
+        const links = html.includes("Choose plan") ? paymentLinksIn(html) : [];
+        if (links.length) problems.push(`“Choose plan” is on the page beside a payment link: ${links.join(", ")}`);
         if (!(response.headers.get("content-type") ?? "").startsWith("text/html")) problems.push("not text/html");
         const csp = response.headers.get("content-security-policy") ?? "";
         if (!/script-src [^;]*'nonce-/.test(csp)) problems.push("CSP script-src has no nonce");

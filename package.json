@@ -27,6 +27,7 @@
     "deploy:preview": "node scripts/check-deploy.ts && cross-env CLOUDFLARE_ENV=preview react-router build && wrangler deploy",
     "deploy:production": "node scripts/check-deploy.ts && cross-env CLOUDFLARE_ENV=production react-router build && wrangler deploy",
     "smoke": "node scripts/smoke.ts",
+    "results": "node scripts/results.ts",
     "new-app": "node scripts/new-app.ts",
     "postinstall": "wrangler types --strict-vars=false"
   },

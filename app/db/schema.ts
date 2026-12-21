@@ -143,6 +143,34 @@ export const pageView = sqliteTable(
   (table) => [primaryKey({ columns: [table.day, table.utmSource] })],
 );
 
+/**
+ * "Choose plan" clicks on the landing page (the disclosed price click, app/lib/price-click.server.ts): one count per
+ * UTC day, plan and price, each visitor counted once per plan and day. Counts only: nothing about who clicked.
+ */
+export const priceClick = sqliteTable(
+  "price_click",
+  {
+    /** "YYYY-MM-DD", UTC. */
+    day: text("day").notNull(),
+    /** The plan's name as the page showed it. */
+    plan: text("plan").notNull(),
+    /** The price the page showed, in US cents a month: a new price is a new row. */
+    monthlyCents: integer("monthly_cents").notNull(),
+    clicks: integer("clicks").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.plan, table.monthlyCents] })],
+);
+
+/**
+ * Who has already been counted today, so a visitor counts once per plan and day: a keyed hash of the day, the plan,
+ * the network address and the browser, never the address itself. Deleted once its day is over.
+ */
+export const priceClickVisitor = sqliteTable("price_click_visitor", {
+  key: text("key").primaryKey(),
+  /** "YYYY-MM-DD", UTC: rows from earlier days are deleted. */
+  day: text("day").notNull(),
+});
+
 /** Fixed-window counters for public forms. Keys are keyed hashes, never raw network addresses. */
 export const formRateLimit = sqliteTable("form_rate_limit", {
   key: text("key").primaryKey(),

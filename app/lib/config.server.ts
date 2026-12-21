@@ -6,6 +6,8 @@
  */
 import { z } from "zod";
 
+import { parsePriceClickPlans, type PriceClickPlan } from "./price-click";
+
 export type AppEnvName = "local" | "preview" | "production";
 
 /**
@@ -42,6 +44,11 @@ export interface AppConfig {
   adminEmails: readonly string[];
   /** Unset with the waitlist off, or locally without keys: the waitlist then relies on its honeypot and rate limits. */
   turnstile: TurnstileConfig | undefined;
+  /**
+   * The disclosed price click (PRICE_CLICK_PLANS): plans shown on the landing page with a "Choose plan" button.
+   * Unset when no plans are set or the waitlist is off. Refused while checkout is on (docs/landing-page.md).
+   */
+  priceClick: { plans: PriceClickPlan[] } | undefined;
   /**
    * Lowercase addresses that get operations alerts and the daily summary (app/lib/alerts.server.ts): ADMIN_EMAILS,
    * read whatever the waitlist switch says. Empty means alerts are only logged.
@@ -99,6 +106,7 @@ const envSchema = z.object({
     .optional(),
   CHECKOUT_ENABLED: z.enum(["true", "false"]).default("true"),
   EARLY_ACCESS_BANNER: z.enum(["true", "false"]).default("false"),
+  PRICE_CLICK_PLANS: optionalString,
   ADMIN_EMAILS: optionalString,
   TURNSTILE_SITE_KEY: optionalString,
   TURNSTILE_SECRET_KEY: optionalString,
@@ -236,6 +244,7 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     checkout: vars.CHECKOUT_ENABLED === "true",
   };
   const owner = parseOwnerSettings(vars, features, deployed, problems);
+  const priceClick = parsePriceClick(vars.PRICE_CLICK_PLANS, features, problems);
 
   if (vars.SUPPORT_EMAIL && !EMAIL_PATTERN.test(vars.SUPPORT_EMAIL)) {
     problems.push("SUPPORT_EMAIL must be one email address, e.g. support@example.com");
@@ -253,6 +262,7 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     features,
     adminEmails: owner.adminEmails,
     turnstile: owner.turnstile,
+    priceClick,
     // The same people: whoever runs /admin gets the alerts.
     alertEmails: owner.adminEmails,
     supportEmail: vars.SUPPORT_EMAIL?.toLowerCase(),
@@ -297,6 +307,29 @@ function parseOwnerSettings(
   }
 
   return { adminEmails, turnstile: siteKey && secretKey ? { siteKey, secretKey } : undefined };
+}
+
+/**
+ * The price click's plans, read only while the waitlist is on (it is part of the landing-page stack). Refused beside
+ * checkout: the dialog after a click says nothing is for sale, so nothing on the site may sell.
+ */
+function parsePriceClick(
+  raw: string | undefined,
+  features: AppConfig["features"],
+  problems: string[],
+): AppConfig["priceClick"] {
+  if (!raw || !features.waitlist) return undefined;
+  const parsed = parsePriceClickPlans(raw);
+  if ("error" in parsed) {
+    problems.push(parsed.error);
+    return undefined;
+  }
+  if (features.checkout) {
+    problems.push(
+      'PRICE_CLICK_PLANS needs CHECKOUT_ENABLED "false": the dialog after "Choose plan" says nothing is for sale yet',
+    );
+  }
+  return parsed.plans.length > 0 ? { plans: parsed.plans } : undefined;
 }
 
 const cache = new WeakMap<object, AppConfig>();

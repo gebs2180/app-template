@@ -1,6 +1,6 @@
 /**
  * Owner only: usage counts always; invite codes while sign-up is by invite; how the landing page is doing and who is on
- * the waitlist while the waitlist is on.
+ * the waitlist while the waitlist is on; "Choose plan" clicks by day and plan while the price click is on.
  */
 import { eq } from "drizzle-orm";
 import { useState } from "react";
@@ -27,6 +27,8 @@ import {
 } from "~/lib/invites.server";
 import { INVITE_LIMITS } from "~/lib/invites";
 import { log } from "~/lib/log.server";
+import { formatMonthly } from "~/lib/price-click";
+import { priceClickPlanTotals, priceClickTotals } from "~/lib/price-click.server";
 import { site } from "~/lib/site";
 import { usageCounts } from "~/lib/usage.server";
 
@@ -43,12 +45,18 @@ const RowId = z.string().min(1).max(64);
 export async function loader({ request, context }: Route.LoaderArgs) {
   await requireAdmin(request, context);
   const { db, config } = getApp(context);
-  const [usage, waitlistData, invites] = await Promise.all([
+  const [usage, waitlistData, invites, clicks] = await Promise.all([
     usageCounts(db),
     config.features.waitlist
       ? Promise.all([statsBySource(db), listWaitlist(db, SHOWN_ROWS)]).then(([stats, rows]) => ({ stats, rows }))
       : null,
     config.features.access === "invite" ? listInvites(db) : null,
+    config.priceClick
+      ? Promise.all([priceClickTotals(db).limit(SHOWN_ROWS), priceClickPlanTotals(db)]).then(([rows, totals]) => ({
+          rows,
+          totals,
+        }))
+      : null,
   ]);
   const now = Date.now();
   return {
@@ -56,6 +64,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     waitlist: waitlistData,
     invites: invites?.map((row) => ({ ...row, status: inviteStatus(row, now) })) ?? null,
     invitesCapped: (invites?.length ?? 0) >= SHOWN_INVITES,
+    priceClicks: clicks,
   };
 }
 
@@ -133,12 +142,69 @@ export default function Admin({ loaderData, actionData }: Route.ComponentProps) 
       {loaderData.invites ? (
         <Invites invites={loaderData.invites} capped={loaderData.invitesCapped} actionData={actionData} />
       ) : null}
+      {loaderData.priceClicks ? <PriceClicks {...loaderData.priceClicks} /> : null}
       {loaderData.waitlist ? <Waitlist stats={loaderData.waitlist.stats} rows={loaderData.waitlist.rows} /> : null}
     </div>
   );
 }
 
 type LoaderData = Route.ComponentProps["loaderData"];
+
+/** "Choose plan" clicks: each visitor once per plan and UTC day. Counts only. */
+function PriceClicks({ rows, totals }: NonNullable<LoaderData["priceClicks"]>) {
+  const cell = "px-3 py-2 text-left";
+  return (
+    <section className="flex flex-col gap-4" aria-labelledby="price-clicks-heading">
+      <div className="flex flex-col gap-1">
+        <h2 id="price-clicks-heading" className="text-xl font-semibold">
+          Price clicks
+        </h2>
+        <p className="max-w-2xl text-sm text-muted-foreground">
+          &ldquo;Choose plan&rdquo; on the home page, each visitor counted once per plan and UTC day. Bots, floods and
+          signed-in visits aren&apos;t counted. The dialog after a click says nothing is for sale yet and nothing was
+          charged.
+          {totals.length > 0
+            ? ` Totals, all days: ${totals.map((row) => `${row.plan} at ${formatMonthly(row.monthlyCents)}, ${row.clicks}`).join("; ")}.`
+            : null}
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-muted-foreground">No clicks yet.</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className={`${cell} font-medium`}>
+                  Day (UTC)
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Plan
+                </th>
+                <th scope="col" className={`${cell} font-medium`}>
+                  Price a month
+                </th>
+                <th scope="col" className={`${cell} text-right font-medium`}>
+                  Clicks
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={`${row.day}|${row.plan}|${row.monthlyCents}`} className="border-b border-border last:border-0">
+                  <td className={`${cell} tabular-nums`}>{row.day}</td>
+                  <td className={`${cell} break-words`}>{row.plan}</td>
+                  <td className={`${cell} tabular-nums`}>{formatMonthly(row.monthlyCents)}</td>
+                  <td className={`${cell} text-right tabular-nums`}>{row.clicks}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
 
 /** Counts only: nothing here names a user or shows what they stored. */
 function Usage({ usage }: { usage: LoaderData["usage"] }) {

@@ -1,11 +1,13 @@
 /**
  * The home page. With the landing-page stack on (WAITLIST_ENABLED), it is a landing page with a waitlist form and
- * the privacy note that goes with it; with it off, a plain welcome with sign-up and sign-in. Replace the copy marked
+ * the privacy note that goes with it; with it off, a plain welcome with sign-up and sign-in. With PRICE_CLICK_PLANS set
+ * too, plan cards with "Choose plan" sit above the waitlist (app/components/price-click.tsx). Replace the copy marked
  * "Template copy" with the app's own before the page goes out.
  */
 import { data, Form, Link, useNavigation, useRouteLoaderData } from "react-router";
 
 import { FormAlert } from "~/components/form-alert";
+import { PlanCards } from "~/components/price-click";
 import { Turnstile } from "~/components/turnstile";
 import { WhoRunsThis } from "~/components/who-runs-this";
 import { Button } from "~/components/ui/button";
@@ -36,6 +38,8 @@ export function loader({ request, context }: Route.LoaderArgs) {
     ? {
         source: trafficSource(new URL(request.url).searchParams.get("utm_source")),
         turnstileSiteKey: config.turnstile?.siteKey ?? null,
+        // The disclosed price click: only while PRICE_CLICK_PLANS is set (config refuses it beside checkout).
+        ...(config.priceClick ? { plans: config.priceClick.plans } : {}),
       }
     : null;
   return { waitlist, indexable: config.appEnv === "production" };
@@ -85,6 +89,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
 
       {waitlist ? (
         <>
+          {waitlist.plans ? <PlanCards plans={waitlist.plans} waitlistFieldId="email" /> : null}
           <section
             id="waitlist"
             className="flex max-w-xl scroll-mt-4 flex-col gap-5"
@@ -103,7 +108,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
             )}
             <WhoRunsThis />
           </section>
-          <PrivacyNote />
+          <PrivacyNote priceClick={Boolean(waitlist.plans)} />
         </>
       ) : null}
     </div>
@@ -187,7 +192,7 @@ function WaitlistForm({
 }
 
 /** What the waitlist and the page-view counts store. It must match the code: change them together. */
-function PrivacyNote() {
+function PrivacyNote({ priceClick }: { priceClick: boolean }) {
   return (
     <section id="privacy" className="flex max-w-xl scroll-mt-4 flex-col gap-3" aria-labelledby="privacy-heading">
       <h2 id="privacy-heading" className="text-xl font-semibold">
@@ -209,6 +214,13 @@ function PrivacyNote() {
           delete it at the next visit to this site after a day. Cloudflare hosts this site and runs the spam check. If
           you have an account, we count how many days you use it and note the last one, not what you do.
         </p>
+        {priceClick ? (
+          <p>
+            <strong className="font-semibold text-foreground">Plans:</strong> when you choose a plan, we count the click
+            by plan and day. To count you once a day, we keep a scrambled form of your network address and browser, and
+            delete it the next day. Nothing is sold and no payment details are asked for.
+          </p>
+        ) : null}
         <p>
           <strong className="font-semibold text-foreground">Deletion:</strong> email{" "}
           <a className="font-medium text-primary underline underline-offset-4" href={`mailto:${PRIVACY_EMAIL}`}>

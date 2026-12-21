@@ -10,6 +10,10 @@
     "test/node/property-seed.ts",
     // Plain SQL builder, run against a real D1 in test/workers/admin.test.ts.
     "scripts/lib/admin-sql.ts",
+    // The results script's SQL (test/workers/results-sql.test.ts) and the payment-link check, run on the rendered
+    // landing page in test/workers/price-click.test.tsx.
+    "scripts/lib/results-sql.ts",
+    "scripts/lib/payment-links.ts",
     // The end-to-end run's test-only Worker entry and its outbound stub (test/workers/e2e-harness.test.ts).
     "e2e/harness/worker.ts",
     "e2e/harness/outbound.ts",

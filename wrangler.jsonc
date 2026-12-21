@@ -41,6 +41,10 @@
     // "true" shows a site-wide notice that accounts are free early access (preview only, before a launch); pair it
     // with CHECKOUT_ENABLED "false" and ACCESS_MODE "invite".
     "EARLY_ACCESS_BANNER": "false",
+    // The disclosed price click on the landing page (docs/landing-page.md): "" is off. "Name:price" pairs, comma
+    // separated, in US dollars a month, e.g. "Solo:19,Crew:49". Needs WAITLIST_ENABLED "true" and CHECKOUT_ENABLED
+    // "false": the dialog after a click says nothing is for sale yet.
+    "PRICE_CLICK_PLANS": "",
     // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
     "TURNSTILE_SITE_KEY": "",
     // Reply-To on the app's email and the contact address in the page footer ("" turns both off). Who reads it and
@@ -117,6 +121,8 @@
         // "true" shows a site-wide notice that accounts are free early access (preview only, before a launch); pair it
         // with CHECKOUT_ENABLED "false" and ACCESS_MODE "invite".
         "EARLY_ACCESS_BANNER": "false",
+        // The disclosed price click ("" is off; e.g. "Solo:19,Crew:49"). Needs CHECKOUT_ENABLED "false".
+        "PRICE_CLICK_PLANS": "",
         // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
         "TURNSTILE_SITE_KEY": "0x4AAAAAAG4aL14_8qdaz5fJ",
         // Reply-To on the app's email and the contact address in the page footer ("" turns both off).
@@ -173,6 +179,8 @@
         // "true" shows a site-wide notice that accounts are free early access (preview only, before a launch); pair it
         // with CHECKOUT_ENABLED "false" and ACCESS_MODE "invite".
         "EARLY_ACCESS_BANNER": "false",
+        // The disclosed price click ("" is off; e.g. "Solo:19,Crew:49"). Needs CHECKOUT_ENABLED "false".
+        "PRICE_CLICK_PLANS": "",
         // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
         "TURNSTILE_SITE_KEY": "",
         // Reply-To on the app's email and the contact address in the page footer ("" turns both off).
