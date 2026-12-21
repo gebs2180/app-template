@@ -453,6 +453,8 @@ No retries are configured: a test that fails once has failed. On failure the tra
   (Zach, 2026-12-04)
 - Tests in workerd through `@cloudflare/vitest-plugin`; exact version pins, with install scripts allowed only
   through `allowScripts`; Dependabot with a 3-day cooldown. (Zach, 2026-12-04)
+  Its minor and patch PRs auto-merge once every required check passes (`.github/workflows/dependabot-automerge.yml`); majors wait
+  for a person. (Zach, 2026-12-20)
 - `secrets.required` lists every secret in all three Wrangler environments. (Zach, 2026-12-04) Except `SENTRY_DSN` and
   `MAINTENANCE_BANNER`, which are optional and must not block a deploy. (Session, 2026-12-15)
 - Ops kit from the 2026-12-14 operations review: Sentry through `@sentry/cloudflare` behind `SENTRY_DSN`, with all

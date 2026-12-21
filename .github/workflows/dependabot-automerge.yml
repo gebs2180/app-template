@@ -1,0 +1,47 @@
+name: Dependabot auto-merge
+
+# Turns on auto-merge for Dependabot pull requests whose highest update is a minor or patch (Zach, 2026-12-20). The
+# merge still waits for every required check. Majors are left alone and wait for a person.
+# `pull_request`, never `pull_request_target`: the job runs the workflow from the pull request and never checks out its code.
+on:
+  pull_request:
+
+# Everything the job needs. Nothing else.
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    name: automerge
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read the update type
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # update-type is the highest semver change in the PR, so a group with one major in it does not merge.
+      - name: Turn on auto-merge for minor and patch updates
+        if: steps.metadata.outputs.update-type == 'version-update:semver-minor' || steps.metadata.outputs.update-type == 'version-update:semver-patch'
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --merge "$PR_URL"
+
+  # A person pushing to a Dependabot branch (a lockfile fix, say) takes the pull request out of the automatic path: the
+  # job above skips for them, so turn auto-merge back off and let a person merge it.
+  hand-over:
+    name: hand-over
+    if: github.actor != 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Turn auto-merge off
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --disable-auto "$PR_URL"
