@@ -287,7 +287,7 @@ Four switches in `wrangler.jsonc` `vars` (every environment), validated by `pars
 ## End-to-end tests
 
 `npm run e2e` (`npm.cmd run e2e` on Windows) runs the critical journeys in Chromium with Playwright, at phone width
-(375 px), plus one desktop run of sign-up. One command: it builds the app, starts it twice (ports 5181 open mode and
+(375 px), plus one desktop run of sign-up and worst-case. One command: it builds the app, starts it twice (ports 5181 open mode and
 5182 invite mode) with a fresh local D1 each under `.e2e/`, and stops everything at the end. It needs no login, no
 `.dev.vars`, no network and no other service. CI runs it as the `e2e` job. Once per computer, download the browser
 first: `npx playwright install chromium`.
@@ -296,7 +296,7 @@ first: `npx playwright install chromium`.
 does what a user was promised, until the main session says the promise changed.
 
 Journeys are in `e2e/journeys/open/` and `e2e/journeys/invite/` (one file each: sign-up, sign-in, waitlist, checkout,
-export, delete-account, invite). The harness is `e2e/fixtures.ts` and `e2e/harness/`.
+export, delete-account, worst-case, invite). The harness is `e2e/fixtures.ts` and `e2e/harness/`.
 
 - **Nothing leaves the computer.** The build uses a test-only Worker entry (`e2e/harness/worker.ts`, through
   `vite.e2e.config.ts`) that sends the Worker's calls to Stripe, Resend and Turnstile to a local stand-in
@@ -329,6 +329,11 @@ To add a journey:
    (comment out the line the journey depends on), run `npm run e2e`, and check the failure names the step and what
    was expected. Put the break in the PR body and revert it.
 5. A new outside service needs a stand-in in `e2e/harness/fakes.ts` and its host in `e2e/harness/outbound.ts`.
+
+**Worst-case data.** `worst-case.spec.ts` fills the dashboard and account page with hard but plausible values (a long
+unbroken address, right-to-left and emoji names, long compounds and URLs: `e2e/harness/worst-case.ts`, taken from
+[docs/worst-case-values.md](docs/worst-case-values.md), copied from gstack under MIT) and looks at each list empty,
+with one row and with many. `findOverflow(page)` names what sticks out at 375 px; a new main screen gets a step there.
 
 No retries are configured: a test that fails once has failed. On failure the trace is in `.e2e/results/`
 (`npx playwright show-trace <path>`), and the servers' logs are `.e2e/open.log` and `.e2e/invite.log`.

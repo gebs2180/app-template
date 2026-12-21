@@ -36,7 +36,7 @@ export default function Account({ loaderData }: Route.ComponentProps) {
     <div className="flex max-w-2xl flex-col gap-8 py-8 sm:py-12">
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl font-semibold tracking-tight">Your account</h1>
-        <p className="text-muted-foreground">
+        <p className="wrap-anywhere text-muted-foreground">
           {user.name} · {user.email} · since {dateFormat.format(new Date(user.createdAt))}
         </p>
       </header>
