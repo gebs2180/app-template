@@ -135,11 +135,11 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
     <div className="flex flex-col gap-8 py-8 sm:py-12">
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl font-semibold tracking-tight">Hello, {user.name}</h1>
-        <p className="text-muted-foreground">Signed in as {user.email}</p>
+        <p className="wrap-anywhere text-muted-foreground">Signed in as {user.email}</p>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="notes-heading">
+        <section aria-labelledby="notes-heading" className="min-w-0">
           <Card className="h-full">
             <CardHeader>
               <CardTitle>
@@ -191,7 +191,7 @@ export default function Dashboard({ loaderData, actionData }: Route.ComponentPro
           </Card>
         </section>
 
-        <section aria-labelledby="checkout-heading" hidden={!showCheckout}>
+        <section aria-labelledby="checkout-heading" className="min-w-0" hidden={!showCheckout}>
           <Card className="h-full">
             <CardHeader>
               <CardTitle>
