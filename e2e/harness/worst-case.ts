@@ -58,9 +58,10 @@ export const WORST_CASE_TEXTS: readonly string[] = [
 /**
  * What doesn't fit, one line per problem (an empty list means the screen fits): the page scrolling sideways, an
  * element that sticks out past the window's left or right edge, and content wider than its own box, either spilling
- * out or cut off by a box that hides overflow (a cut-off value is fine only with a `title` showing it in full). Only
- * the innermost element of a spill and the outermost one past the edge are named. Skipped: containers meant to scroll sideways and what is inside them,
- * and visually hidden elements (`sr-only` skip links and labels, which are clipped to nothing).
+ * out or cut off by a box that hides overflow (a cut-off value is fine only with a `title` showing it in full).
+ * Only the innermost element of a spill and the outermost one past the edge are named. Skipped: containers meant to
+ * scroll sideways and what is inside them, visually hidden elements (`sr-only` skip links and labels, which are
+ * clipped to nothing), and the text inside a form field, which scrolls by design.
  */
 export async function findOverflow(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -89,7 +90,9 @@ export async function findOverflow(page: Page): Promise<string[]> {
       const style = getComputedStyle(element);
       if (style.visibility === "hidden" || skipped(element)) continue;
       if (rect.right > width + 1 || rect.left < -1) outside.push(element);
-      const scrolls = style.overflowX === "auto" || style.overflowX === "scroll";
+      // A form field scrolls its own text by design: a long value in a field is not a break.
+      const field = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+      const scrolls = field || style.overflowX === "auto" || style.overflowX === "scroll";
       if (!scrolls && element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 0) {
         if (!(element.hasAttribute("title") && style.overflowX !== "visible")) spilling.push(element);
       }
