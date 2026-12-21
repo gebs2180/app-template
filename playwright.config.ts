@@ -36,11 +36,11 @@ export default defineConfig({
   projects: [
     { name: "open", testDir: "e2e/journeys/open", use: { ...mobile, baseURL: appUrl("open") } },
     { name: "invite", testDir: "e2e/journeys/invite", use: { ...mobile, baseURL: appUrl("invite") } },
-    // One desktop run of the sign-up journey.
+    // One desktop run of the sign-up and worst-case journeys.
     {
       name: "open-desktop",
       testDir: "e2e/journeys/open",
-      testMatch: "sign-up.spec.ts",
+      testMatch: /(sign-up|worst-case)\.spec\.ts$/,
       use: { ...desktop, baseURL: appUrl("open") },
     },
   ],

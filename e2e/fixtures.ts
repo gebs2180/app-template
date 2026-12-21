@@ -42,10 +42,10 @@ interface Mail {
 }
 
 interface Accounts {
-  /** A new account with a confirmed address. The browser stays signed out. */
-  create(options?: { name?: string }): Promise<Account>;
+  /** A new account with a confirmed address (random unless given; it must be unique). The browser stays signed out. */
+  create(options?: { name?: string; email?: string }): Promise<Account>;
   /** A new account with a confirmed address, and the browser signed in as it. */
-  createSignedIn(options?: { name?: string }): Promise<Account>;
+  createSignedIn(options?: { name?: string; email?: string }): Promise<Account>;
   /** Signs the browser in as the owner (ADMIN_EMAILS), through the sign-in form. */
   signInAsAdmin(page: Page): Promise<void>;
 }
@@ -205,7 +205,10 @@ export const test = base.extend<Fixtures>({
     const opened: APIRequestContext[] = [];
 
     /** Signs up through the app's own API and opens the emailed link; `api` ends up holding the session. */
-    async function signUp(name: string): Promise<{ account: Account; api: APIRequestContext }> {
+    async function signUp(
+      name: string,
+      email = `user-${randomUUID().slice(0, 12)}@e2e.test`,
+    ): Promise<{ account: Account; api: APIRequestContext }> {
       const api = await playwright.request.newContext({
         baseURL: origin,
         extraHTTPHeaders: { Origin: origin, "CF-Connecting-IP": clientIp },
@@ -213,7 +216,7 @@ export const test = base.extend<Fixtures>({
       opened.push(api);
       const account: Account = {
         name,
-        email: `user-${randomUUID().slice(0, 12)}@e2e.test`,
+        email,
         password: `e2e-password-${randomUUID()}`,
       };
       const response = await api.post("/api/auth/sign-up/email", {
@@ -235,11 +238,11 @@ export const test = base.extend<Fixtures>({
     }
 
     await use({
-      async create({ name = "Test Person" } = {}) {
-        return (await signUp(name)).account;
+      async create({ name = "Test Person", email } = {}) {
+        return (await signUp(name, email)).account;
       },
-      async createSignedIn({ name = "Test Person" } = {}) {
-        const { account, api } = await signUp(name);
+      async createSignedIn({ name = "Test Person", email } = {}) {
+        const { account, api } = await signUp(name, email);
         await context.addCookies((await api.storageState()).cookies);
         return account;
       },
