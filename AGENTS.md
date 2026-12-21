@@ -337,6 +337,10 @@ No retries are configured: a test that fails once has failed. On failure the tra
 
 - **Secrets**: never read, print or commit `.dev.vars`, `.env` or any real key. Zach pastes every real secret
   himself (`.dev.vars`, `wrangler secret put`). The repo is public: commit nothing secret, not even test keys.
+- **Security findings**: when a change fixes or reveals a security problem, its details (path, line, how to trigger
+  it) go in a note in the private repo `gebs2180/autoshed-private`, named in your report to the main session. The PR
+  title, body and commit message say only "security fix, details recorded privately" until the fix is deployed;
+  then the main session may add the details to the PR. (Zach, 2026-12-20)
 - **Live keys**: never add a live Stripe key (`sk_live_`/`rk_live_`) or set `STRIPE_ALLOW_LIVE_KEYS` to `"true"`.
   Only Zach does that, in production, at launch. The app refuses live keys otherwise.
 - **Trademarks**: no Pokémon names, logos or card art (or any other company's) in code, copy, images or test data
