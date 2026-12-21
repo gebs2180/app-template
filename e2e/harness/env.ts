@@ -16,7 +16,12 @@ export const FAKES_ORIGIN = `http://127.0.0.1:${FAKES_PORT}`;
 /** One app server per ACCESS_MODE the journeys need. Not 5173, so a dev server can stay up during a run. */
 export const APPS = {
   open: { port: 5181, vars: { ACCESS_MODE: "open" } },
-  invite: { port: 5182, vars: { ACCESS_MODE: "invite" } },
+  // Also the disclosed price click (price-click.spec.ts), which needs checkout off: an invite-only first version with
+  // plan cards on its home page.
+  invite: {
+    port: 5182,
+    vars: { ACCESS_MODE: "invite", CHECKOUT_ENABLED: "false", PRICE_CLICK_PLANS: "Solo:19,Crew:49.50" },
+  },
 } as const satisfies Record<string, { port: number; vars: Record<string, string> }>;
 export type AppName = keyof typeof APPS;
 
@@ -68,6 +73,7 @@ export function appVars(app: AppName): Record<string, string> {
     WAITLIST_ENABLED: "true",
     CHECKOUT_ENABLED: "true",
     EARLY_ACCESS_BANNER: "false",
+    PRICE_CLICK_PLANS: "",
     // Read only by the test-only Worker entry (e2e/harness/worker.ts): where outbound calls are answered.
     E2E_FAKE_ORIGIN: FAKES_ORIGIN,
     ...APPS[app].vars,

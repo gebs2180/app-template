@@ -97,4 +97,23 @@ describe("smoke script", () => {
     const results = await runSmoke(url, { attempts: 1 });
     expect(results.every((result) => !result.ok)).toBe(true);
   });
+
+  it("fails when a page with “Choose plan” also carries a payment link", async () => {
+    const page = (body: string) =>
+      serve((path, res) => {
+        if (path === "/") {
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...SECURE_HEADERS });
+          res.end(body);
+        } else healthy(path, res);
+      });
+    const withLink = await page('<button>Choose plan</button><a href="https://buy.stripe.com/test_x">Pay now</a>');
+    expect((await runSmoke(withLink, { attempts: 1 }))[1]).toMatchObject({
+      ok: false,
+      detail: "“Choose plan” is on the page beside a payment link: https://buy.stripe.com/test_x",
+    });
+    await new Promise((resolve) => server?.close(resolve));
+
+    const withoutLink = await page('<button>Choose plan</button><a href="#waitlist">Join the waitlist</a>');
+    expect((await runSmoke(withoutLink, { attempts: 1 }))[1]).toMatchObject({ ok: true });
+  });
 });

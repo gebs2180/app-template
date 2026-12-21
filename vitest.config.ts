@@ -25,6 +25,8 @@ const TEST_VARS = {
   ACCESS_MODE: "open",
   CHECKOUT_ENABLED: "true",
   EARLY_ACCESS_BANNER: "false",
+  // Off: it needs checkout off, and the checkout tests need it on. test/workers/price-click.test.ts turns it on.
+  PRICE_CLICK_PLANS: "",
   TURNSTILE_SITE_KEY: "",
 };
 

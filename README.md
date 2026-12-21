@@ -29,7 +29,8 @@ Sign up, then open the confirmation link that the dev server prints in its termi
 
 The home page starts as a landing page with a waitlist (the landing-page stack, `WAITLIST_ENABLED` in
 `wrangler.jsonc`; see "Landing-page stack" in [AGENTS.md](AGENTS.md)). To open `/admin` locally, put your account's
-address in `ADMIN_EMAILS` in `.dev.vars`.
+address in `ADMIN_EMAILS` in `.dev.vars`. A demand test can also show plans with a disclosed "Choose plan" click
+and read its results against the test plan's pass mark: [docs/landing-page.md](docs/landing-page.md).
 
 ### Optional: Stripe test checkout and real email
 
@@ -51,16 +52,17 @@ Restart `npm run dev` after editing `.dev.vars`. Live Stripe keys are refused ou
 
 ## Scripts
 
-| Script                                        | Purpose                                                |
-| --------------------------------------------- | ------------------------------------------------------ |
-| `dev`, `build`, `preview`                     | Develop, build, serve the build locally                |
-| `typecheck`, `lint`, `format`, `test`         | Quality checks (CI runs typecheck, lint, test, build)  |
-| `smoke -- <url>`                              | Read-only checks against a running app                 |
-| `e2e`                                         | The critical journeys in a browser, all local (CI too) |
-| `db:generate`, `db:migrate:local`, `db:seed`  | Database changes and local data                        |
-| `db:migrate:preview`, `db:migrate:production` | Apply migrations remotely (Zach)                       |
-| `deploy:preview`, `deploy:production`         | Build for the environment and deploy (Zach)            |
-| `new-app -- <slug> "<Name>" "<description>"`  | Rename a fresh copy into a new app                     |
+| Script                                          | Purpose                                                |
+| ----------------------------------------------- | ------------------------------------------------------ |
+| `dev`, `build`, `preview`                       | Develop, build, serve the build locally                |
+| `typecheck`, `lint`, `format`, `test`           | Quality checks (CI runs typecheck, lint, test, build)  |
+| `smoke -- <url>`                                | Read-only checks against a running app                 |
+| `results -- --local --signups <n> --clicks <n>` | A test page's counts against its pass mark (read-only) |
+| `e2e`                                           | The critical journeys in a browser, all local (CI too) |
+| `db:generate`, `db:migrate:local`, `db:seed`    | Database changes and local data                        |
+| `db:migrate:preview`, `db:migrate:production`   | Apply migrations remotely (Zach)                       |
+| `deploy:preview`, `deploy:production`           | Build for the environment and deploy (Zach)            |
+| `new-app -- <slug> "<Name>" "<description>"`    | Rename a fresh copy into a new app                     |
 
 ## Environments
 

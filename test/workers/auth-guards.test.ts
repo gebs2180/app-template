@@ -32,6 +32,8 @@ const PUBLIC_ROUTES = new Set([
   "api.auth",
   // Authenticated by the Stripe signature instead of a session.
   "api.stripe-webhook",
+  // The landing page's "Choose plan" counter: anonymous visitors are the point (test/workers/price-click.test.tsx).
+  "price-click",
 ]);
 
 /** Where each protected route lives, so the redirect back after sign-in can be checked. */

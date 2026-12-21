@@ -28,4 +28,6 @@ export default [
   route("api/auth/*", "routes/api.auth.ts"),
   route("api/stripe/webhook", "routes/api.stripe-webhook.ts"),
   route("healthz", "routes/healthz.ts"),
+  // The landing page's "Choose plan" (404 unless PRICE_CLICK_PLANS is set and the waitlist is on)
+  route("price-click", "routes/price-click.ts"),
 ] satisfies RouteConfig;

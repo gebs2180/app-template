@@ -8,6 +8,7 @@ import { isbot } from "isbot";
 
 import type { Database } from "../db/client.server";
 import { pageView } from "../db/schema";
+import { deleteOldPriceClickKeys } from "./price-click.server";
 import { deleteOldAttempts } from "./rate-limit.server";
 import { trafficSource, type TrafficSource } from "./traffic";
 
@@ -30,6 +31,8 @@ export async function recordPageView(db: Database, source: TrafficSource, now = 
     .insert(pageView)
     .values({ day: now.toISOString().slice(0, 10), utmSource: source, views: 1 })
     .onConflictDoUpdate({ target: [pageView.day, pageView.utmSource], set: { views: sql`${pageView.views} + 1` } });
-  // Visits also expire old form counters, so they don't wait for the next form submission.
+  // Visits also expire old form counters and yesterday's price-click visitor hashes, so they don't wait for the next
+  // form submission or click.
   await deleteOldAttempts(db, now.getTime());
+  await deleteOldPriceClickKeys(db, now);
 }

@@ -43,6 +43,13 @@
       "when": 1797656622391,
       "tag": "0005_add_user_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797828255494,
+      "tag": "0006_add_price_click",
+      "breakpoints": true
     }
   ]
 }
