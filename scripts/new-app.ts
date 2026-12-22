@@ -91,6 +91,11 @@ export function resetDeployTargets(wrangler: string): string {
     .join("\n");
 }
 
+/** The template's own preview takes no sign-ups. A new app starts from the default instead: "open" in every environment. */
+export function resetAccessMode(wrangler: string): string {
+  return wrangler.replace(/^ *\/\/ Template only:[^\n]*\n( *"ACCESS_MODE": )"closed"/m, '$1"open"');
+}
+
 /** The README opens by describing the template: describe the new app instead. */
 function describeInReadme(content: string, description: string | undefined): string {
   const origin = [
@@ -131,7 +136,7 @@ function edits(options: NewAppOptions): Record<string, (content: string) => stri
       const root = (lock.packages as Record<string, Record<string, unknown>> | undefined)?.[""];
       if (root) root.name = slug;
     }),
-    "wrangler.jsonc": (content) => rename(resetDeployTargets(content)),
+    "wrangler.jsonc": (content) => rename(resetAccessMode(resetDeployTargets(content))),
     "app/lib/site.ts": (content) => {
       let next = content.replace(/name:\s*".*?",/s, () => `name: ${JSON.stringify(name)},`);
       if (description) {

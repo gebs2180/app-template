@@ -116,7 +116,8 @@
         // page sets ACCESS_MODE to "closed" and CHECKOUT_ENABLED to "false"; a first version uses "invite" and turns
         // WAITLIST_ENABLED off.
         "WAITLIST_ENABLED": "true",
-        "ACCESS_MODE": "open",
+        // Template only: nobody needs an account on its preview. `npm run new-app` sets this back to "open".
+        "ACCESS_MODE": "closed",
         "CHECKOUT_ENABLED": "true",
         // "true" shows a site-wide notice that accounts are free early access (preview only, before a launch); pair it
         // with CHECKOUT_ENABLED "false" and ACCESS_MODE "invite".

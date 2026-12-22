@@ -22,6 +22,7 @@ export function meta(_: Route.MetaArgs) {
 
 const NOTICES: Record<string, string> = {
   "password-reset": "Your password was changed. Sign in with the new one.",
+  "email-confirmed": "Your email address is confirmed. Sign in with the password you just chose.",
   "signed-out": "You're signed out.",
   "account-deleted": "Your account and everything in it are deleted.",
 };

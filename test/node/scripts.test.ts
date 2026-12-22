@@ -75,6 +75,10 @@ describe("new-app", () => {
     // The template's own Turnstile widget doesn't work on another host: every environment starts without a key.
     expect(wrangler.match(/"TURNSTILE_SITE_KEY": ".*"/g)).toEqual(Array(3).fill('"TURNSTILE_SITE_KEY": ""'));
 
+    // The template's own preview is closed to sign-ups; a new app starts open everywhere.
+    expect(wrangler.match(/"ACCESS_MODE": "\w+"/g)).toEqual(Array(3).fill('"ACCESS_MODE": "open"'));
+    expect(wrangler).not.toContain("Template only");
+
     const site = read("app/lib/site.ts");
     expect(site).toContain('name: "Card Ledger",');
     expect(site).toContain('description: "Keep track of a card collection.",');
@@ -100,6 +104,16 @@ describe("new-app", () => {
     expect(agents).toContain("This app is **Card Ledger** (`card-ledger`). Keep track of a card collection.");
     expect(agents).toContain("It started as a copy of `gebs2180/app-template`.");
     expect(agents).not.toContain("template.autoshed.app");
+  });
+
+  it.runIf(inTemplate)("closes sign-up on the template's own preview only", () => {
+    const wrangler = readFileSync(join(repoRoot, "wrangler.jsonc"), "utf8");
+    // Local, preview, production.
+    expect(wrangler.match(/"ACCESS_MODE": "\w+"/g)).toEqual([
+      '"ACCESS_MODE": "open"',
+      '"ACCESS_MODE": "closed"',
+      '"ACCESS_MODE": "open"',
+    ]);
   });
 
   it.runIf(inTemplate)("doesn't rename a new value that contains a template one", () => {
