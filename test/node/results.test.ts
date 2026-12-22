@@ -90,7 +90,20 @@ describe("results script", () => {
     });
   });
 
+  it("reads one link's source, and then says which link and leaves price clicks out", () => {
+    const args = parseResultsArgs(["--env", "preview", "--signups", "2", "--utm-source", "direct-note"]);
+    expect(args.utmSource).toBe("direct-note");
+    const out = formatResults({ views: 40, signups: 1, clicks: [] }, args.marks, "preview", args).join("\n");
+    expect(out).toContain("only visits and sign-ups from ?utm_source=direct-note");
+    expect(out).toContain("FAIL  Waitlist sign-ups: 1, mark 2 or more");
+    expect(out).not.toMatch(/price click/i);
+  });
+
   it.each([
+    [["--local", "--signups", "2", "--utm-source", "direct_note"], "--utm-source must be one of"],
+    [["--local", "--signups", "2", "--utm-source"], "--utm-source must be one of"],
+    [["--local", "--clicks", "6", "--utm-source", "direct-note"], "--clicks"],
+    [["--counts", "x.json", "--signups", "2", "--utm-source", "direct-note"], "--counts"],
     [["--signups", "25"], "one of --local, --env"],
     [["--local"], "at least one mark"],
     [["--local", "--signups", "many"], "--signups"],

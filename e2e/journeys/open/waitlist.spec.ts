@@ -65,3 +65,65 @@ test("waitlist: an address that isn't one is refused and nothing is added", asyn
   await expect(page.getByRole("heading", { name: /^Waitlist \(\d+\)$/ })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: bad }), "no waitlist row for it").toHaveCount(0);
 });
+
+const TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/**";
+const NOT_LOADED = /^The spam check couldn't load, so the form can't be sent yet\./;
+
+test("waitlist: a blocked spam check says so, and the next visit to the page tries again", async ({ page }) => {
+  await page.route(TURNSTILE_URL, (route) => route.abort("blockedbyclient"));
+  await page.goto("/");
+  const form = page.getByRole("region", { name: "Join the waitlist" });
+  await expect(form.getByText(NOT_LOADED)).toBeVisible();
+
+  await page.unroute(TURNSTILE_URL);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await page.goBack();
+  await expect(form.getByText(TURNSTILE_PASSED)).toBeVisible();
+  await expect(form.getByText(NOT_LOADED)).toHaveCount(0);
+});
+
+test("waitlist: a spam check that fails after the visitor left the page is tried again on the next visit", async ({
+  page,
+}) => {
+  let fail = () => {};
+  const held = new Promise<void>((resolve) => (fail = resolve));
+  await page.route(TURNSTILE_URL, async (route) => {
+    await held;
+    await route.abort("connectionreset");
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  const script = page.locator('script[src^="https://challenges.cloudflare.com/"]');
+  await expect(script).toHaveCount(1);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+
+  fail();
+  await expect(script, "the failed script tag is gone").toHaveCount(0);
+  await page.unroute(TURNSTILE_URL);
+  await page.goBack();
+  const form = page.getByRole("region", { name: "Join the waitlist" });
+  await expect(form.getByText(TURNSTILE_PASSED)).toBeVisible();
+});
+
+test("waitlist: a spam check that never answers says so after ten seconds, and recovers if it loads", async ({
+  page,
+}) => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(TURNSTILE_URL, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.clock.install();
+  await page.goto("/", { waitUntil: "commit" });
+  const form = page.getByRole("region", { name: "Join the waitlist" });
+  await expect(page.locator("html[data-e2e-interactive]")).toHaveCount(1);
+  await expect(form.getByText(NOT_LOADED)).toHaveCount(0);
+  await page.clock.fastForward(11_000);
+  await expect(form.getByText(NOT_LOADED)).toBeVisible();
+
+  answer();
+  await expect(form.getByText(TURNSTILE_PASSED)).toBeVisible();
+  await expect(form.getByText(NOT_LOADED)).toHaveCount(0);
+});
