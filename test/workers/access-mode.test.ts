@@ -68,7 +68,7 @@ describe("ACCESS_MODE configuration", () => {
   const local = {
     APP_ENV: "local",
     APP_URL,
-    EMAIL_FROM: "App <onboarding@resend.dev>",
+    EMAIL_FROM: "App <noreply@autoshed.app>",
     BETTER_AUTH_SECRET: "a".repeat(32),
   };
   const deployed = {
@@ -77,7 +77,7 @@ describe("ACCESS_MODE configuration", () => {
     APP_URL: "https://app.example.test",
     STRIPE_SECRET_KEY: ["sk", "test", "x"].join("_"),
     STRIPE_WEBHOOK_SECRET: "whsec_x",
-    RESEND_API_KEY: "re_x",
+    MAIL: { send: () => Promise.resolve({ ok: true, id: undefined }) },
     WAITLIST_ENABLED: "false",
   };
 

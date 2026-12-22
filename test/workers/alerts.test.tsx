@@ -10,6 +10,7 @@ import { emailSendCount, opsFailure } from "~/db/schema";
 import {
   ALERT_EVERY_MS,
   type AlertContext,
+  MAX_ALERT_EMAILS_PER_DAY,
   MAX_ALERTS_PER_HOUR,
   dailySummary,
   recordEmailSent,
@@ -18,7 +19,8 @@ import {
   withEmailMonitoring,
 } from "~/lib/alerts.server";
 import { parseConfig } from "~/lib/config.server";
-import { createMailer, createResendMailer, EmailSendError, type EmailMessage, type Mailer } from "~/lib/email.server";
+import { createMailer, EmailSendError, type EmailMessage, type Mailer } from "~/lib/email.server";
+import type { MailMessage } from "~/lib/mail-binding";
 import { routeKey } from "~/lib/observability.server";
 import { site } from "~/lib/site";
 import { loader as rootLoader } from "~/root";
@@ -79,11 +81,11 @@ describe("configuration", () => {
     BETTER_AUTH_SECRET: "x".repeat(32),
   };
 
-  it("defaults: no support address, no banner, warning at 80 sends", () => {
+  it("defaults: no support address, no banner, warning at 40 sends", () => {
     const config = parseConfig(base);
     expect(config.supportEmail).toBeUndefined();
     expect(config.maintenanceBanner).toBeUndefined();
-    expect(config.emailDailyAlertAt).toBe(80);
+    expect(config.emailDailyAlertAt).toBe(40);
   });
 
   it("reads the support address, the banner and the threshold, and refuses bad values by name", () => {
@@ -141,32 +143,30 @@ describe("maintenance banner and support address", () => {
 });
 
 describe("Reply-To", () => {
-  it("is set on Resend mail when SUPPORT_EMAIL is", async () => {
-    const fetchStub = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ id: "email_1" })));
-    const mailer = createResendMailer({
-      apiKey: "re_replyToTestOnly",
-      from: "App <noreply@example.test>",
-      userAgent: "ua",
-      replyTo: "support@example.test",
-      fetch: fetchStub,
-    });
+  const sendWith = async (SUPPORT_EMAIL: string): Promise<MailMessage | undefined> => {
     vi.spyOn(console, "info").mockImplementation(() => {});
-    await mailer.send({ to: "user@example.test", subject: "Hi", text: "Hi", html: "<p>Hi</p>" });
-    expect(JSON.parse(fetchStub.mock.calls[0]?.[1]?.body as string)).toMatchObject({
-      reply_to: ["support@example.test"],
+    const sent: MailMessage[] = [];
+    const MAIL = { send: (mail: MailMessage) => Promise.resolve({ ok: true, id: String(sent.push(mail)) }) };
+    const config = parseConfig({
+      APP_ENV: "local",
+      APP_URL: "http://localhost:5173",
+      EMAIL_FROM: "App <noreply@autoshed.app>",
+      BETTER_AUTH_SECRET: "x".repeat(32),
+      SUPPORT_EMAIL,
+      MAIL,
     });
+    await createMailer(config).send({ to: "user@example.test", subject: "Hi", text: "Hi", html: "<p>Hi</p>" });
+    return sent[0];
+  };
+
+  it("is set on the app's mail when SUPPORT_EMAIL is", async () => {
+    expect(await sendWith("support@example.test")).toMatchObject({ replyTo: "support@example.test" });
   });
 
   it("is left out when SUPPORT_EMAIL is empty", async () => {
-    const fetchStub = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ id: "email_2" })));
-    vi.spyOn(console, "info").mockImplementation(() => {});
-    await createResendMailer({ apiKey: "re_x", from: "a@b.test", userAgent: "ua", fetch: fetchStub }).send({
-      to: "user@example.test",
-      subject: "Hi",
-      text: "Hi",
-      html: "<p>Hi</p>",
-    });
-    expect(JSON.parse(fetchStub.mock.calls[0]?.[1]?.body as string)).not.toHaveProperty("reply_to");
+    const mail = await sendWith("");
+    expect(mail).toBeDefined();
+    expect(mail).not.toHaveProperty("replyTo");
   });
 
   it("comes from the configuration", async () => {
@@ -178,7 +178,7 @@ describe("Reply-To", () => {
       BETTER_AUTH_SECRET: "x".repeat(32),
       SUPPORT_EMAIL: "support@autoshed.app",
     });
-    await createMailer(config, "Test").send({ to: "u@example.test", subject: "s", text: "t", html: "h" });
+    await createMailer(config).send({ to: "u@example.test", subject: "s", text: "t", html: "h" });
     expect(info).toHaveBeenCalledWith(
       expect.objectContaining({ event: "email.console", replyTo: "support@autoshed.app" }),
     );
@@ -234,6 +234,41 @@ describe("failure alerts", () => {
       await reportFailure(app, { source: "request", key: "GET /later", error: 1 }, now + ALERT_EVERY_MS + 100),
     ).toEqual({ emailed: true });
   });
+
+  it.each([
+    { alertEmails: ["ops@example.test"], alerts: MAX_ALERT_EMAILS_PER_DAY, start: 40 },
+    {
+      alertEmails: ["ops@example.test", "second@example.test"],
+      alerts: Math.floor(MAX_ALERT_EMAILS_PER_DAY / 2),
+      start: 42,
+    },
+  ])(
+    "leaves most of the app's 50 emails a day for its users, with $alertEmails.length alert address(es)",
+    async ({ alertEmails, alerts, start }) => {
+      quietConsole();
+      const mailer = recordingMailer();
+      const app = alertContext(mailer, { alertEmails });
+      const midnight = Date.parse(new Date(day(start)).toISOString().slice(0, 10));
+      // A new path every six minutes stays under the hourly limit all day: 240 distinct failures.
+      let emailed = 0;
+      for (let i = 0; i < 240; i++) {
+        const at = midnight + i * 6 * 60_000;
+        const result = await reportFailure(
+          app,
+          { source: "request", key: `GET /api/auth/${start}-${i}`, error: 1 },
+          at,
+        );
+        if (result.emailed) emailed++;
+      }
+      expect(emailed).toBe(alerts);
+      expect(mailer.sent).toHaveLength(alerts * alertEmails.length);
+      expect(MAX_ALERT_EMAILS_PER_DAY).toBeLessThanOrEqual(15);
+      // The next UTC day starts again.
+      expect(
+        await reportFailure(app, { source: "request", key: "GET /next-day", error: 1 }, midnight + 24 * 3_600_000),
+      ).toEqual({ emailed: true });
+    },
+  );
 
   it("sends one alert when failures of one route arrive together", async () => {
     quietConsole();
@@ -344,6 +379,20 @@ describe("email counter", () => {
     );
     const rows = await db.select().from(opsFailure).where(eq(opsFailure.key, "HTTP 429"));
     expect(rows[0]).toMatchObject({ source: "email", errorClass: "EmailSendError (HTTP 429)" });
+  });
+
+  it("tells the mail Worker's refusals apart, so each kind alerts on its own", async () => {
+    quietConsole();
+    for (const code of ["app_limit", "total_limit"]) {
+      const failing = recordingMailer(() => new EmailSendError("Not sent", 429, code));
+      const mailer = withEmailMonitoring(alertContext(failing, { alertEmails: [] }));
+      await expect(mailer.send({ to: "u@example.test", subject: "s", text: "t", html: "h" })).rejects.toThrow();
+      const [row] = await db
+        .select()
+        .from(opsFailure)
+        .where(eq(opsFailure.key, `HTTP 429 ${code}`));
+      expect(row).toMatchObject({ source: "email", errorClass: `EmailSendError (HTTP 429 ${code})` });
+    }
   });
 
   it("never fails a send when counting fails", async () => {

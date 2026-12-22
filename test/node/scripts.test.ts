@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
+import { unstable_readConfig } from "wrangler";
 
 import { PASSWORD_LENGTH, wranglerTarget } from "../../scripts/create-admin.ts";
 import { buildAdminSql } from "../../scripts/lib/admin-sql.ts";
@@ -74,6 +75,15 @@ describe("new-app", () => {
     expect(wrangler).toContain('"database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID"');
     // The template's own Turnstile widget doesn't work on another host: every environment starts without a key.
     expect(wrangler.match(/"TURNSTILE_SITE_KEY": ".*"/g)).toEqual(Array(3).fill('"TURNSTILE_SITE_KEY": ""'));
+
+    // Its email goes out under its own name, through the same mail Worker.
+    for (const env of ["preview", "production"]) {
+      const { services, vars } = unstable_readConfig({ config: join(root, "wrangler.jsonc"), env });
+      expect(services).toEqual([
+        { binding: "MAIL", service: "autoshed-mail", entrypoint: "MailSender", props: { app: "card-ledger" } },
+      ]);
+      expect(vars.EMAIL_FROM).toBe("Card Ledger <noreply@autoshed.app>");
+    }
 
     // The template's own preview is closed to sign-ups; a new app starts open everywhere.
     expect(wrangler.match(/"ACCESS_MODE": "\w+"/g)).toEqual(Array(3).fill('"ACCESS_MODE": "open"'));
@@ -181,6 +191,13 @@ describe("new-app", () => {
     expect(validateOptions({ slug: "fine", name: "" })).not.toEqual([]);
     expect(validateOptions({ slug: "fine", name: "Fine", description: "x".repeat(101) })).not.toEqual([]);
   });
+
+  it.each(["Pets, Inc", "Pets; Co", "Pets: Go", "Pets @ Home"])(
+    "rejects the name %s: the mail Worker refuses it as a sender",
+    (name) => {
+      expect(validateOptions({ slug: "fine", name })).toEqual([expect.stringContaining(", ; : @")]);
+    },
+  );
 
   it("lists the databases to create", () => {
     expect(nextSteps(options)).toContain("npx wrangler d1 create card-ledger-preview");

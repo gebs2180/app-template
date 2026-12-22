@@ -19,8 +19,7 @@ ADMIN_EMAILS=
 # The Turnstile widget's secret key. Set TURNSTILE_SITE_KEY in wrangler.jsonc with it, or leave both empty.
 TURNSTILE_SECRET_KEY=
 
-# Optional locally: Resend API key (re_...). Without it, emails (with their links) are printed in the dev terminal.
-RESEND_API_KEY=
+# Email needs no secret: locally, emails (with their links) are printed in the dev terminal.
 
 # Not loaded locally, on purpose: SENTRY_DSN (error reporting stays off in development) and MAINTENANCE_BANNER. To see
 # the banner locally, add MAINTENANCE_BANNER to `secrets.required` in wrangler.jsonc for the session (don't commit it).

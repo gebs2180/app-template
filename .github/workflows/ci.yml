@@ -86,7 +86,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # A throwaway .dev.vars (generated auth secret; Stripe and Resend off) and the local database, so the built
+      # A throwaway .dev.vars (generated auth secret; Stripe off) and the local database, so the built
       # Worker can be previewed and smoke tested below.
       - run: npm run setup
       - run: npm run build
@@ -99,7 +99,7 @@ jobs:
         run: cat preview.log
 
   # The critical journeys in a real browser (AGENTS.md, "End-to-end tests"). The command builds the app with a
-  # test-only entry, starts it with a local database and local stand-ins for Stripe, Resend and Turnstile, and
+  # test-only entry, starts it with a local database and local stand-ins for Stripe, Turnstile and mail, and
   # needs no secret and no network beyond the installs below.
   e2e:
     name: e2e

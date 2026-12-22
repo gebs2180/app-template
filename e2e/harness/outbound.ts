@@ -1,16 +1,17 @@
 /**
- * The end-to-end run's outbound stub: where the Worker's own calls to Stripe, Resend and Turnstile go during a
- * test run. It is installed only by the test-only Worker entry (./worker.ts), which only vite.e2e.config.ts builds;
- * the deployed Worker's entry is workers/app.ts and never imports this file.
+ * The end-to-end run's outbound stub: where the Worker's own calls to Stripe, Turnstile and the shared mail Worker go
+ * during a test run. It is installed only by the test-only Worker entry (./worker.ts), which only vite.e2e.config.ts
+ * builds; the deployed Worker's entry is workers/app.ts and never imports this file.
  *
  * Even inside that test build it is off unless APP_ENV is "local" AND E2E_FAKE_ORIGIN is a loopback address, so a
  * preview or production environment can't turn it on. test/workers/e2e-harness.test.ts holds this.
  *
  * No Node or Workers imports: the Vitest workers project loads it too.
  */
+import type { MailBinding, MailResult } from "../../app/lib/mail-binding";
 
-/** The services the app calls. With the stub on, each is answered by the local fake at `/<host><path>`. */
-export const INTERCEPTED_HOSTS = ["api.stripe.com", "api.resend.com", "challenges.cloudflare.com"] as const;
+/** The services the app calls over HTTP. With the stub on, each is answered by the local fake at `/<host><path>`. */
+export const INTERCEPTED_HOSTS = ["api.stripe.com", "challenges.cloudflare.com"] as const;
 
 export interface OutboundSettings {
   /** The Worker's APP_ENV. */
@@ -66,5 +67,23 @@ export function stubbedFetch(realFetch: typeof fetch, settings: () => OutboundSe
       case "block":
         return Promise.reject(new Error(`End-to-end run: outbound call to ${decision.host} is blocked (no network).`));
     }
+  };
+}
+
+/**
+ * Stands in for the `MAIL` binding, so the run sends through the app's deployed email path: each message goes to the
+ * local fake. Undefined whenever the stub is off. `realFetch` is the unwrapped fetch.
+ */
+export function stubbedMail(realFetch: typeof fetch, settings: OutboundSettings): MailBinding | undefined {
+  const fake = activeFakeOrigin(settings);
+  if (!fake) return undefined;
+  return {
+    async send(message) {
+      const response = await realFetch(`${fake.origin}/autoshed-mail/send`, {
+        method: "POST",
+        body: JSON.stringify(message),
+      });
+      return response.json<MailResult>();
+    },
   };
 }

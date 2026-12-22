@@ -41,9 +41,9 @@ function problemsFor(env: Record<string, unknown>): string[] {
 const deployed = {
   APP_ENV: "preview",
   APP_URL: "https://app.example.com",
-  EMAIL_FROM: "App <noreply@example.com>",
+  EMAIL_FROM: "App <noreply@autoshed.app>",
   BETTER_AUTH_SECRET: "a".repeat(32),
-  RESEND_API_KEY: "re_landingTestOnly",
+  MAIL: { send: () => Promise.resolve({ ok: true, id: undefined }) },
   STRIPE_SECRET_KEY: ["sk", "test", "landingTestOnly0000"].join("_"),
   STRIPE_WEBHOOK_SECRET: ["whsec", "landingTestOnly0000"].join("_"),
 };
@@ -81,7 +81,7 @@ describe("defaults", () => {
     const config = parseConfig({
       APP_ENV: "local",
       APP_URL,
-      EMAIL_FROM: "App <onboarding@resend.dev>",
+      EMAIL_FROM: "App <noreply@autoshed.app>",
       BETTER_AUTH_SECRET: "a".repeat(32),
     });
     expect(config.features).toEqual({ waitlist: true, access: "open", checkout: true });

@@ -1,50 +1,78 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { parseConfig } from "~/lib/config.server";
-import { createConsoleMailer, createMailer, createResendMailer, EmailSendError } from "~/lib/email.server";
+import { createConsoleMailer, createMailer, createSharedMailer, EmailSendError } from "~/lib/email.server";
 import { passwordResetEmail, verificationEmail } from "~/lib/emails";
+import type { MailBinding, MailMessage, MailResult } from "~/lib/mail-binding";
 
 const message = { to: "someone@example.test", subject: "Hello", text: "Hi", html: "<p>Hi</p>" };
 
-describe("Resend mailer", () => {
-  it("posts the message with auth, a User-Agent and the idempotency key", async () => {
-    const fetchStub = vi.fn<typeof fetch>(() => Promise.resolve(Response.json({ id: "email_123" })));
-    const mailer = createResendMailer({
-      apiKey: "re_emailTestOnly",
-      from: "App <noreply@example.test>",
-      userAgent: "app-template/1.0",
-      fetch: fetchStub,
-    });
+/** Stands in for the shared mail Worker: keeps what it was sent and gives one answer. */
+function fakeMail(answer: MailResult | Error = { ok: true, id: "email_123" }) {
+  const sent: MailMessage[] = [];
+  const binding: MailBinding = {
+    send(mail) {
+      sent.push(mail);
+      return answer instanceof Error ? Promise.reject(answer) : Promise.resolve(answer);
+    },
+  };
+  return { binding, sent };
+}
+
+const FROM = "App <noreply@autoshed.app>";
+
+describe("shared mailer", () => {
+  it("hands the message to the mail Worker, with Reply-To and the idempotency key", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const { binding, sent } = fakeMail();
+    const mailer = createSharedMailer({ binding, from: FROM, replyTo: "support@autoshed.app", appEnv: "production" });
 
     await mailer.send({ ...message, idempotencyKey: "verify/user-1" });
 
-    expect(fetchStub).toHaveBeenCalledOnce();
-    const [url, init] = fetchStub.mock.calls[0] ?? [];
-    expect(url).toBe("https://api.resend.com/emails");
-    const headers = new Headers(init?.headers);
-    expect(headers.get("Authorization")).toBe("Bearer re_emailTestOnly");
-    expect(headers.get("User-Agent")).toBe("app-template/1.0");
-    expect(headers.get("Idempotency-Key")).toBe("verify/user-1");
-    expect(typeof init?.body).toBe("string");
-    expect(JSON.parse(init?.body as string)).toEqual({
-      from: "App <noreply@example.test>",
-      to: ["someone@example.test"],
-      subject: "Hello",
-      text: "Hi",
-      html: "<p>Hi</p>",
-    });
+    expect(sent).toEqual([
+      { ...message, from: FROM, replyTo: "support@autoshed.app", idempotencyKey: "production/verify/user-1" },
+    ]);
+    vi.restoreAllMocks();
   });
 
-  it("throws with the status when Resend refuses", async () => {
-    const fetchStub = vi.fn<typeof fetch>(() =>
-      Promise.resolve(Response.json({ message: "The domain is not verified" }, { status: 403 })),
-    );
-    const mailer = createResendMailer({ apiKey: "re_x", from: "a@b.test", userAgent: "ua", fetch: fetchStub });
+  it("leaves out Reply-To and the idempotency key when there are none", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const { binding, sent } = fakeMail();
+    await createSharedMailer({ binding, from: FROM, appEnv: "production" }).send(message);
+    expect(sent).toEqual([{ ...message, from: FROM }]);
+    vi.restoreAllMocks();
+  });
 
-    const error = await mailer.send(message).catch((caught: unknown) => caught);
+  it("keeps preview's idempotency keys apart from production's: both are the same app to the mail Worker", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const { binding, sent } = fakeMail();
+    for (const appEnv of ["preview", "production"] as const) {
+      await createSharedMailer({ binding, from: FROM, appEnv }).send({
+        ...message,
+        idempotencyKey: "summary-2026-12-21",
+      });
+    }
+    expect(new Set(sent.map((mail) => mail.idempotencyKey)).size).toBe(2);
+    vi.restoreAllMocks();
+  });
+
+  it("throws with the status and the code when the mail Worker doesn't send", async () => {
+    const { binding } = fakeMail({ ok: false, code: "key_refused", status: 401, message: "Resend refused the key" });
+    const error = await createSharedMailer({ binding, from: FROM, appEnv: "production" })
+      .send(message)
+      .catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(EmailSendError);
-    expect((error as EmailSendError).status).toBe(403);
-    expect((error as EmailSendError).message).not.toContain("re_x");
+    expect(error).toMatchObject({ status: 401, code: "key_refused" });
+    expect((error as Error).message).toContain("Resend refused the key");
+  });
+
+  it("throws the same error when the mail Worker can't be reached", async () => {
+    const { binding } = fakeMail(new TypeError("Worker not found"));
+    const error = await createSharedMailer({ binding, from: FROM, appEnv: "production" })
+      .send(message)
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(EmailSendError);
+    expect(error).toMatchObject({ status: 503, code: "unreachable" });
   });
 });
 
@@ -52,20 +80,28 @@ describe("mailer selection", () => {
   const local = {
     APP_ENV: "local",
     APP_URL: "http://localhost:5173",
-    EMAIL_FROM: "App <onboarding@resend.dev>",
+    EMAIL_FROM: FROM,
     BETTER_AUTH_SECRET: "a".repeat(32),
   };
 
-  it("logs instead of sending locally when there is no API key", async () => {
+  it("logs instead of sending locally when there is no mail binding", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    await createMailer(parseConfig(local), "App").send(message);
+    await createMailer(parseConfig(local)).send(message);
     expect(info).toHaveBeenCalledWith(expect.objectContaining({ event: "email.console", to: message.to }));
     info.mockRestore();
   });
 
+  it("sends through the binding when there is one, locally too", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const { binding, sent } = fakeMail();
+    await createMailer(parseConfig({ ...local, MAIL: binding })).send(message);
+    expect(sent).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
   it("refuses to fall back to the console outside local development", () => {
     const config = { ...parseConfig(local), appEnv: "preview" as const };
-    expect(() => createMailer(config, "App")).toThrow();
+    expect(() => createMailer(config)).toThrow();
   });
 
   it("console mailer resolves", async () => {

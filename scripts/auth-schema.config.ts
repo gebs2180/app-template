@@ -16,7 +16,7 @@ export const auth = createAuth({
     appUrl: "http://localhost:5173",
     authSecret: "schema-generation-only-not-a-real-secret-000000",
     emailFrom: "App <noreply@localhost>",
-    resendApiKey: undefined,
+    mail: undefined,
     stripe: undefined,
   },
   mailer: { send: async () => {} },

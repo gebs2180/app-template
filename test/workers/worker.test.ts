@@ -82,8 +82,8 @@ describe("worker fetch handler", () => {
     const env = testEnv({
       APP_ENV: "production",
       APP_URL: "https://app.example.com",
-      EMAIL_FROM: "App <noreply@example.com>",
-      RESEND_API_KEY: "re_workerTestOnly",
+      EMAIL_FROM: "App <noreply@autoshed.app>",
+      MAIL: { send: () => Promise.resolve({ ok: true, id: undefined }) },
       STRIPE_SECRET_KEY: LIVE_KEY,
     });
     const response = await run(handler, new Request("https://app.example.com/"), env);

@@ -23,8 +23,11 @@ export interface NewAppOptions {
 
 /** Lowercase letters, digits and dashes; starts with a letter; at most 40 characters (Worker and D1 names). */
 const SLUG = /^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
-/** Shown in the UI, page titles and the email From name, so no quotes, angle brackets or backslashes. */
-const NAME = /^[^"<>\\\n\r]{1,60}$/;
+/**
+ * Shown in the UI, page titles and the email From name, so nothing the mail Worker refuses in a sender: quotes, angle
+ * brackets, backslashes, or a character that could start another address.
+ */
+const NAME = /^[^\p{Cc}"<>\\,;:@]{1,60}$/u;
 /** Ends up in app/lib/site.ts on one line, so keep it short enough for the formatter. */
 const DESCRIPTION = /^[^"<>\\\n\r]{1,100}$/;
 
@@ -37,7 +40,7 @@ export function validateOptions(options: NewAppOptions): string[] {
   if (previewHost(options.slug) === TEMPLATE_PREVIEW_HOST) {
     problems.push(`Pick another slug: ${TEMPLATE_PREVIEW_HOST} is the template's own preview`);
   }
-  if (!NAME.test(options.name.trim())) problems.push("Name must be 1-60 characters without quotes, < > or \\");
+  if (!NAME.test(options.name.trim())) problems.push("Name must be 1-60 characters without quotes, < > \\ or , ; : @");
   if (options.description !== undefined && !DESCRIPTION.test(options.description.trim())) {
     problems.push("Description must be 1-100 characters without quotes, < > or \\");
   }
@@ -183,13 +186,14 @@ export function nextSteps({ slug }: NewAppOptions): string {
   2. npm run dev          http://localhost:5173
   3. Commit the renamed files.
   4. Deploy the preview at https://${previewHost(slug)} by following docs/deploy.md. Zach runs every step that
-     changes Cloudflare, Stripe or Resend, starting with:
+     changes Cloudflare or Stripe, starting with:
        npx wrangler d1 create ${slug}-preview --config wrangler.jsonc
      Then put two values in wrangler.jsonc: the new database's id, and TURNSTILE_SITE_KEY in env.preview.vars, from
      a new Turnstile widget for ${previewHost(slug)} (docs/deploy.md, step 3a). It is empty now: while the waitlist
      is on, the deployed app answers 500 until it is set.
-  5. Production comes later: create ${slug}-production, then set its database id, APP_URL, EMAIL_FROM and routes
-     (its host) in wrangler.jsonc.`;
+  5. Production comes later: create ${slug}-production, then set its database id, APP_URL and routes (its host) in
+     wrangler.jsonc.
+  Email needs no setup: it goes through the lab's mail Worker as "${slug}" (the MAIL binding in wrangler.jsonc).`;
 }
 
 function main(argv: string[]): void {

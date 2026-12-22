@@ -10,23 +10,24 @@ const SK_LIVE = key("sk", "live", "configTestOnly0000");
 const RK_LIVE = key("rk", "live", "configTestOnly0000");
 const WHSEC = key("whsec", "configTestOnly0000");
 
+/** Stands in for the shared mail Worker's binding (env.MAIL). Config only checks that it is there. */
+const MAIL = { send: () => Promise.resolve({ ok: true, id: "email_1" }) };
+
 const local = {
   APP_ENV: "local",
   APP_URL: "http://localhost:5173",
-  EMAIL_FROM: "App <onboarding@resend.dev>",
+  EMAIL_FROM: "App <noreply@autoshed.app>",
   STRIPE_ALLOW_LIVE_KEYS: "false",
   BETTER_AUTH_SECRET: "a".repeat(32),
   STRIPE_SECRET_KEY: "",
   STRIPE_WEBHOOK_SECRET: "",
-  RESEND_API_KEY: "",
 };
 
 const production = {
   ...local,
   APP_ENV: "production",
   APP_URL: "https://app.example.com",
-  EMAIL_FROM: "App <noreply@example.com>",
-  RESEND_API_KEY: "re_configTestOnly",
+  MAIL,
   STRIPE_SECRET_KEY: SK_TEST,
   STRIPE_WEBHOOK_SECRET: WHSEC,
   // The landing-page stack is on by default; test/workers/landing.test.ts covers its settings.
@@ -111,7 +112,7 @@ describe("parseConfig", () => {
     expect(config.appEnv).toBe("local");
     expect(config.appUrl).toBe("http://localhost:5173");
     expect(config.stripe).toBeUndefined();
-    expect(config.resendApiKey).toBeUndefined();
+    expect(config.mail).toBeUndefined();
   });
 
   it("requires a long enough auth secret", () => {
@@ -142,7 +143,7 @@ describe("parseConfig", () => {
       APP_ENV: "preview",
       APP_URL: "http://app-template-preview.REPLACE_ME.workers.dev",
       EMAIL_FROM: "App <noreply@REPLACE_ME.example>",
-      RESEND_API_KEY: "",
+      MAIL: undefined,
       STRIPE_SECRET_KEY: "",
       STRIPE_WEBHOOK_SECRET: "",
     });
@@ -151,11 +152,40 @@ describe("parseConfig", () => {
         expect.stringContaining("APP_URL must use https"),
         expect.stringContaining("APP_URL still contains a REPLACE_ME placeholder"),
         expect.stringContaining("EMAIL_FROM still contains a REPLACE_ME placeholder"),
-        expect.stringContaining("RESEND_API_KEY is required"),
+        expect.stringContaining("The MAIL binding is missing"),
         expect.stringContaining("STRIPE_SECRET_KEY is missing"),
         expect.stringContaining("STRIPE_WEBHOOK_SECRET is missing"),
       ]),
     );
+  });
+
+  it("runs in preview with the mail binding and no RESEND_API_KEY", () => {
+    const config = parseConfig({ ...production, APP_ENV: "preview" });
+    expect(config.appEnv).toBe("preview");
+    expect(config.mail).toBe(MAIL);
+  });
+
+  it.each(["preview", "production"])("refuses %s without the mail binding, and says what to add", (APP_ENV) => {
+    expect(problemsFor({ ...production, APP_ENV, MAIL: undefined })).toEqual([
+      expect.stringMatching(/The MAIL binding is missing.*"services".*wrangler\.jsonc/),
+    ]);
+    // An old key doesn't stand in for it.
+    expect(problemsFor({ ...production, APP_ENV, MAIL: undefined, RESEND_API_KEY: "re_configTestOnly" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("refuses a deployed sender the mail Worker would refuse: alerts couldn't report it, they use the same sender", () => {
+    for (const EMAIL_FROM of [
+      "App <noreply@other.example>",
+      "App <noreply@autoshed.app.evil.example>",
+      "App <noreply@hello.autoshed.app>",
+      "Pets, Inc <noreply@autoshed.app>",
+    ]) {
+      expect(problemsFor({ ...production, EMAIL_FROM })).toEqual([expect.stringContaining("EMAIL_FROM must be")]);
+    }
+    expect(problemsFor({ ...production, EMAIL_FROM: "Sitslot <noreply@autoshed.app>" })).toEqual([]);
+    expect(problemsFor({ ...production, EMAIL_FROM: "noreply@autoshed.app" })).toEqual([]);
   });
 
   it("requires APP_URL to be a bare origin, and localhost for local", () => {

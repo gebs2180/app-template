@@ -1,7 +1,7 @@
 /**
  * Starts one piece of the end-to-end run; playwright.config.ts runs it once per piece.
  *
- *   node e2e/harness/start.ts fakes         the local stand-ins for Stripe, Resend and Turnstile
+ *   node e2e/harness/start.ts fakes         the local stand-ins for Stripe, Turnstile and the mail Worker
  *   node e2e/harness/start.ts app open      an app server: fresh local D1, migrations, the owner's account, then
  *   node e2e/harness/start.ts app invite    `wrangler dev` on the build from vite.e2e.config.ts
  *
