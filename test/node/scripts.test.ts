@@ -72,6 +72,8 @@ describe("new-app", () => {
     expect(wrangler).toContain('"APP_URL": "https://card-ledger.autoshed.app"');
     expect(wrangler).toContain('"database_id": "REPLACE_WITH_PREVIEW_DATABASE_ID"');
     expect(wrangler).toContain('"database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID"');
+    // The template's own Turnstile widget doesn't work on another host: every environment starts without a key.
+    expect(wrangler.match(/"TURNSTILE_SITE_KEY": ".*"/g)).toEqual(Array(3).fill('"TURNSTILE_SITE_KEY": ""'));
 
     const site = read("app/lib/site.ts");
     expect(site).toContain('name: "Card Ledger",');
@@ -131,6 +133,16 @@ describe("new-app", () => {
     ]);
   });
 
+  it("empties the Turnstile site keys, and keeps the comments about them", () => {
+    const wrangler = [
+      "// Empty only when TURNSTILE_SECRET_KEY is empty too.",
+      '    "TURNSTILE_SITE_KEY": "0xTemplateWidget",',
+      '    "TURNSTILE_SITE_KEY": "",',
+      '    "TURNSTILE_SECRET_KEY",',
+    ].join("\n");
+    expect(resetDeployTargets(wrangler)).toBe(wrangler.replace("0xTemplateWidget", ""));
+  });
+
   it.runIf(inTemplate)("refuses to run twice unless forced", () => {
     const root = copyTemplate();
     renameApp(root, options);
@@ -158,6 +170,10 @@ describe("new-app", () => {
 
   it("lists the databases to create", () => {
     expect(nextSteps(options)).toContain("npx wrangler d1 create card-ledger-preview");
+  });
+
+  it("says that the Turnstile site key is left to fill in", () => {
+    expect(nextSteps(options)).toMatch(/TURNSTILE_SITE_KEY in env\.preview\.vars[\s\S]*card-ledger\.autoshed\.app/);
   });
 });
 
