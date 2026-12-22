@@ -88,7 +88,8 @@ Both go to `ADMIN_EMAILS` (a secret), also when `WAITLIST_ENABLED` is off: keep 
 route, and at most 10 failure emails go out an hour in all; every failure is recorded in `ops_failure` (kept 7 days)
 and counted in the next summary.
 
-The summary runs on the Cron Trigger `0 8 * * *` in every environment. Cron Triggers are limited per account (5 on
+The summary runs on the Cron Trigger `0 8 * * *`. The template's own preview has it off (`"crons": []`), so its slot
+goes to an app; an app turns it on for its preview in `wrangler.jsonc`. Cron Triggers are limited per account (5 on
 Workers Free), each environment's schedules counted separately: check the count before adding one. Locally, with
 `npm run dev` running, open `http://localhost:5173/cdn-cgi/handler/scheduled?cron=0+8+*+*+*`.
 
