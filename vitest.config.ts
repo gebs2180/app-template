@@ -7,14 +7,13 @@ const appDir = fileURLToPath(new URL("./app", import.meta.url));
 
 /**
  * Fake, test-only values. They replace whatever is in .dev.vars, so tests never use a developer's real keys and
- * never depend on them. Nothing reaches Stripe or Resend: tests stub outbound fetch. The Stripe-looking values are
- * built from parts so secret scanners don't flag a fake.
+ * never depend on them. Nothing reaches Stripe (tests stub outbound fetch) or the mail Worker (no binding locally).
+ * The Stripe-looking values are built from parts so secret scanners don't flag a fake.
  */
 const TEST_SECRETS = {
   BETTER_AUTH_SECRET: "test-only-better-auth-secret-not-used-anywhere-else",
   STRIPE_SECRET_KEY: ["sk", "test", "vitestOnlyNotARealKey0000"].join("_"),
   STRIPE_WEBHOOK_SECRET: ["whsec", "vitestOnlyNotARealSecret0000"].join("_"),
-  RESEND_API_KEY: "",
   ADMIN_EMAILS: "admin@example.test",
   TURNSTILE_SECRET_KEY: "",
 };

@@ -24,7 +24,7 @@ function main(root: string): void {
   const example = readFileSync(resolve(root, ".dev.vars.example"), "utf8");
   writeFileSync(target, createDevVars(example, randomBytes(32).toString("base64")), { encoding: "utf8" });
   console.log("Created .dev.vars with a generated BETTER_AUTH_SECRET.");
-  console.log("Optional: add Stripe test keys (checkout) and RESEND_API_KEY (real email) to .dev.vars.");
+  console.log("Optional: add Stripe test keys (checkout) to .dev.vars. Emails are printed to the terminal.");
 }
 
 if (isMain(import.meta.url)) main(process.cwd());

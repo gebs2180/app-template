@@ -2,7 +2,7 @@
  * Local stand-ins for the three services the app calls, for the end-to-end run. The Worker's outbound stub
  * (./outbound.ts) sends each call here as `/<host><path>`:
  *
- * - Resend (`/api.resend.com/emails`): keeps every message so a test can read the confirmation link.
+ * - the shared mail Worker (`/autoshed-mail/send`): keeps every message so a test can read the confirmation link.
  * - Stripe (`/api.stripe.com/v1/checkout/sessions`): makes a Checkout Session; the fake Checkout page's "Pay"
  *   delivers a `checkout.session.completed` webhook to the app, signed with Stripe's own test-signature helper.
  * - Turnstile (`/challenges.cloudflare.com/turnstile/v0/siteverify`): passes Cloudflare's test secret and token.
@@ -163,16 +163,11 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 
   if (route === "GET /__e2e/health") return send(response, 200, { status: "ok" });
 
-  // ---- Resend
-  if (route === "POST /api.resend.com/emails") {
-    const message = JSON.parse(await readBody(request)) as {
-      to: string[];
-      subject: string;
-      text: string;
-      html: string;
-    };
-    for (const to of message.to) emails.push({ to, subject: message.subject, text: message.text, html: message.html });
-    return send(response, 200, { id: `email_e2e${token()}` });
+  // ---- The shared mail Worker
+  if (route === "POST /autoshed-mail/send") {
+    const { to, subject, text, html } = JSON.parse(await readBody(request)) as CapturedEmail;
+    emails.push({ to, subject, text, html });
+    return send(response, 200, { ok: true, id: `email_e2e${token()}` });
   }
   if (route === "GET /__e2e/emails") {
     const to = (url.searchParams.get("to") ?? "").toLowerCase();

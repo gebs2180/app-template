@@ -65,8 +65,6 @@ export function appVars(app: AppName): Record<string, string> {
     BETTER_AUTH_SECRET: "e2e-only-better-auth-secret-not-used-anywhere-else",
     STRIPE_SECRET_KEY: STRIPE.secretKey,
     STRIPE_WEBHOOK_SECRET: STRIPE.webhookSecret,
-    // Set, so the app sends through its real Resend code path; the outbound stub delivers it to the local fake.
-    RESEND_API_KEY: "re_e2eOnlyNotARealKey",
     ADMIN_EMAILS: ADMIN.email,
     TURNSTILE_SITE_KEY: TURNSTILE.siteKey,
     TURNSTILE_SECRET_KEY: TURNSTILE.secretKey,

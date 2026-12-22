@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 
+import { type MailBinding, SENDER_DOMAIN } from "./mail-binding";
 import { parsePriceClickPlans, type PriceClickPlan } from "./price-click";
 
 export type AppEnvName = "local" | "preview" | "production";
@@ -31,7 +32,7 @@ export interface AppConfig {
   authSecret: string;
   emailFrom: string;
   /** Unset only in local development, where mail is logged to the console instead. */
-  resendApiKey: string | undefined;
+  mail: MailBinding | undefined;
   /** Unset only in local development, where checkout is disabled until keys are added. */
   stripe: StripeConfig | undefined;
   /**
@@ -95,7 +96,6 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().min(3),
   STRIPE_ALLOW_LIVE_KEYS: z.enum(["true", "false"]).default("false"),
   BETTER_AUTH_SECRET: optionalString,
-  RESEND_API_KEY: optionalString,
   STRIPE_SECRET_KEY: optionalString,
   STRIPE_WEBHOOK_SECRET: optionalString,
   WAITLIST_ENABLED: z.enum(["true", "false"]).default("true"),
@@ -115,8 +115,17 @@ const envSchema = z.object({
   EMAIL_DAILY_ALERT_AT: z
     .string()
     .regex(/^[1-9][0-9]{0,6}$/, "must be a whole number from 1")
-    .default("80"),
+    .default("40"),
 });
+
+/** The mail Worker's own rule for a sender: nothing in the name that could start another address. */
+const SENDER_PATTERN =
+  /^(?:[^\p{Cc}<>@,;:"\\]*<[^\s<>@,;:"\\]+@([^\s<>@,;:"\\]+)>|[^\s<>@,;:"\\]+@([^\s<>@,;:"\\]+))$/u;
+
+function isSender(from: string): boolean {
+  const match = SENDER_PATTERN.exec(from);
+  return (match?.[1] ?? match?.[2])?.toLowerCase() === SENDER_DOMAIN;
+}
 
 /** Longer notices don't fit the banner; keep it to a sentence or two. */
 export const MAINTENANCE_BANNER_MAX = 300;
@@ -207,9 +216,18 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
 
   if (deployed && PLACEHOLDER.test(vars.EMAIL_FROM)) {
     problems.push("EMAIL_FROM still contains a REPLACE_ME placeholder");
+  } else if (deployed && !isSender(vars.EMAIL_FROM)) {
+    // Checked here because nothing else would tell: an alert about refused mail has the same sender.
+    problems.push(
+      `EMAIL_FROM must be "Name <address@${SENDER_DOMAIN}>", with no , ; : @ or quotes in the name: the mail Worker refuses others`,
+    );
   }
-  if (deployed && !vars.RESEND_API_KEY) {
-    problems.push(`RESEND_API_KEY is required when APP_ENV is ${appEnv}`);
+  // Only its presence: a binding is a stub that answers to any property name.
+  const mail = (env.MAIL ?? undefined) as MailBinding | undefined;
+  if (deployed && !mail) {
+    problems.push(
+      `The MAIL binding is missing: add the autoshed-mail entry under "services" in env.${appEnv} of wrangler.jsonc`,
+    );
   }
 
   let stripe: StripeConfig | undefined;
@@ -257,7 +275,7 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     appUrl,
     authSecret: vars.BETTER_AUTH_SECRET as string,
     emailFrom: vars.EMAIL_FROM,
-    resendApiKey: vars.RESEND_API_KEY,
+    mail,
     stripe,
     features,
     adminEmails: owner.adminEmails,

@@ -117,19 +117,27 @@ fixed.
   npx.cmd wrangler tail app-template-preview --format pretty --search email --config wrangler.jsonc
   ```
 
-  `email.sent` means Resend took it; `auth.email.failed` means it didn't, and the line says why.
+  `email.sent` means Resend took it; `auth.email.failed` means it didn't go out, and the line gives the reason: one of
+  the codes below, from the shared mail Worker (`autoshed-mail`).
 
 - **Likely causes:**
-  - **HTTP 429 from Resend:** the daily or monthly quota (on the free plan, 100 a day shared by every app and
-    project on the account). Resend doesn't queue or retry it: the email is lost. Wait for the next UTC day, or
-    Zach moves the plan up.
+  - **`app_limit` or `total_limit`:** this app has sent its 50 for the UTC day, or all lab apps together their 90.
+    Nothing is queued or retried: the email is lost. Both start again at 00:00 UTC.
+  - **`key_refused`:** Resend no longer accepts the mail Worker's key, so no lab app can send. Zach sets a new one
+    (`gebs2180/autonomy`, `workers/autoshed-mail/README.md`).
+  - **`rejected`:** Resend answered with an error; the HTTP status is Resend's. A 429 is the account's own quota (on
+    the free plan, 100 a day and 3,000 a month, shared with projects outside the lab).
+  - **`bad_app` or `bad_sender`:** the `MAIL` binding's `props.app` or `EMAIL_FROM` in `wrangler.jsonc` is wrong.
+  - **`no_answer`, `unavailable` or `unreachable`:** Resend, or the mail Worker, didn't answer. With `no_answer` the
+    email may still arrive.
   - **Bounced:** a typo in the address, or a full mailbox.
   - **Delivered, but not seen:** the spam folder.
   - **Resend paused the account** (bounces over 4% or complaints over 0.08%): Resend's dashboard says so. Every app
     and project on the account stops sending.
   - **The domain's mail records changed:** Resend > **Domains > autoshed.app** no longer shows Verified.
 - **Fix:** ask the user to check spam; have them request the email again once the cause is gone.
-- **Who to tell:** the user. If it's quota or a paused account, the main session too: every project is hit.
+- **Who to tell:** the user. If it's a limit, a refused key or a paused account, the main session too: other apps
+  are hit as well.
 
 ### 4. Stripe webhook failing
 

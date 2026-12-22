@@ -1,20 +1,20 @@
 /**
- * Operations alerts by email, through the app's own Resend setup, to the addresses in ADMIN_EMAILS (`alertEmails`).
+ * Operations alerts by email, sent like the app's other mail, to the addresses in ADMIN_EMAILS (`alertEmails`).
  *
  * - `reportFailure`: a server error on a request (from `reportError`), a failed email send, or a failed cron job.
  *   Every failure is recorded in `ops_failure`; an email goes out at most once an hour per source and key.
  * - The email counter (`withEmailMonitoring`): counts this app's sends per UTC day in `email_send_count` and warns
- *   once a day when the count reaches EMAIL_DAILY_ALERT_AT. Resend's free plan allows 100 a day for the whole
- *   account, shared by every app and project on it, and a refused send is not retried: this count is only this
- *   app's share.
+ *   once a day when the count reaches EMAIL_DAILY_ALERT_AT. The shared mail Worker sends at most 50 a day for one
+ *   app (preview and production together) and 90 for all of them, and a refused send is not retried.
  * - `sendDailySummary`: once a day from the cron (workers/scheduled.ts): the last 24 hours' failures, emails sent,
  *   new accounts and waitlist joins. Sent every day, so a missing summary means the cron or the Worker stopped.
  *
  * What an alert holds: where it failed (a route such as "POST /sign-up", a cron schedule), the error's class (with
- * Resend's HTTP status) and the time. Never a user's address or an error message, which could quote one.
+ * the mail Worker's status and reason) and the time. Never a user's address or an error message, which could quote one.
  *
- * These ride on Resend, so they can't report Resend being down or out of quota, or a Worker that can't start. Those
- * show in Sentry (SENTRY_DSN) and the outside health check; see docs/ops/monitoring.md.
+ * These go out through the mail Worker too, so they can't report it being down, over a limit or left with a refused
+ * key, or this Worker failing to start. Those show in Sentry (SENTRY_DSN) and the outside health check; see
+ * docs/ops/monitoring.md.
  */
 import { and, count, eq, gte, lt, lte, notExists, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -39,7 +39,7 @@ const SOURCE_HINT: Record<string, string> = {
   request:
     "Visitors got an error page. Look up the route in Workers Logs (event error.unhandled) or Sentry; if it started at a deploy, roll back.",
   email:
-    "A user didn't get an email (sign-up link, password reset). HTTP 429 means the Resend quota is used up for the day; check the Resend dashboard.",
+    "A user didn't get an email (sign-up link, password reset). The reason follows the status: app_limit or total_limit means the day's emails are used up until midnight UTC, key_refused means Resend no longer accepts the lab's key, so no app can send. See docs/ops/runbook.md.",
   cron: "The scheduled job failed before it finished. It runs again at its next time.",
 };
 
@@ -58,9 +58,14 @@ export interface AlertContext {
   config: Pick<AppConfig, "alertEmails" | "appEnv" | "appUrl" | "emailDailyAlertAt">;
 }
 
-/** The error's class, never its message: Resend's messages can quote the address it refused. */
+/** "HTTP 429 app_limit": the status, and the mail Worker's reason when there is one. */
+function sendStatus(error: EmailSendError): string {
+  return error.code ? `HTTP ${error.status} ${error.code}` : `HTTP ${error.status}`;
+}
+
+/** The error's class, never its message: a message can quote an address. */
 export function errorClass(error: unknown): string {
-  if (error instanceof EmailSendError) return `${error.name} (HTTP ${error.status})`;
+  if (error instanceof EmailSendError) return `${error.name} (${sendStatus(error)})`;
   if (error instanceof Response) return `Response (HTTP ${error.status})`;
   if (error instanceof Error) return error.name || "Error";
   return typeof error;
@@ -114,9 +119,9 @@ async function sendToAlertEmails(app: AlertContext, content: EmailContent, idemp
 }
 
 /**
- * Records a failure and emails the alert addresses: at most once an hour per source and key, and at most
- * MAX_ALERTS_PER_HOUR emails an hour in all, so a burst of distinct failures (or someone varying a broken route's path)
- * can't use up the Resend quota every app shares. Never throws: an alert that can't be recorded or sent is logged, and
+ * Records a failure and emails the alert addresses: at most once an hour per source and key, MAX_ALERTS_PER_HOUR an
+ * hour in all and MAX_ALERT_EMAILS_PER_DAY a day, so distinct failures (or someone varying a broken route's path)
+ * can't use up the day's emails. Never throws: an alert that can't be recorded or sent is logged, and
  * the caller carries on.
  */
 export async function reportFailure(
@@ -133,7 +138,8 @@ export async function reportFailure(
       .values({ source, key, errorClass: cls, alerted: false, createdAt: new Date(now) })
       .returning({ id: opsFailure.id });
     if (!row || app.config.alertEmails.length === 0) return { emailed: false };
-    if (!(await claimAlert(app.db, row.id, { source, key }, now))) return { emailed: false };
+    const perDay = Math.max(1, Math.floor(MAX_ALERT_EMAILS_PER_DAY / app.config.alertEmails.length));
+    if (!(await claimAlert(app.db, row.id, { source, key }, perDay, now))) return { emailed: false };
 
     const label = SOURCE_LABEL[source] ?? source;
     const content = render(subject(app, `Failed: ${label}`), [
@@ -158,23 +164,37 @@ export async function reportFailure(
   }
 }
 
-/** Failure emails in any hour, across every source and key. Further failures are recorded and summarized. */
+/** Failures emailed in any hour, across every source and key. Further failures are recorded and summarized. */
 export const MAX_ALERTS_PER_HOUR = 10;
 
 /**
+ * Failure emails in one UTC day, counting each alert address. The mail Worker sends at most 50 a day for one app,
+ * preview and production together: 15 from each still leaves 20 for confirmations and password resets.
+ */
+export const MAX_ALERT_EMAILS_PER_DAY = 15;
+
+/**
  * Marks the failure as the one to email, in a single statement so concurrent failures can't both claim it: only when
- * no other failure of this source and key was emailed in the last hour and fewer than MAX_ALERTS_PER_HOUR were in all.
+ * no other failure of this source and key was emailed in the last hour, fewer than MAX_ALERTS_PER_HOUR were in all, and
+ * fewer than `perDay` were since midnight UTC.
  */
 async function claimAlert(
   db: Database,
   id: string,
   { source, key }: { source: string; key: string },
+  perDay: number,
   now: number,
 ): Promise<boolean> {
   const since = new Date(now - ALERT_EVERY_MS);
+  const midnight = new Date(utcDay(now));
   const until = new Date(now);
   const sameKey = alias(opsFailure, "same_key");
   const anyKey = alias(opsFailure, "any_key");
+  const emailedSince = (from: Date) =>
+    sql`(${db
+      .select({ n: count() })
+      .from(anyKey)
+      .where(and(eq(anyKey.alerted, true), gte(anyKey.createdAt, from), lte(anyKey.createdAt, until)))})`;
   const claimed = await db
     .update(opsFailure)
     .set({ alerted: true })
@@ -195,13 +215,8 @@ async function claimAlert(
               ),
             ),
         ),
-        lt(
-          sql`(${db
-            .select({ n: count() })
-            .from(anyKey)
-            .where(and(eq(anyKey.alerted, true), gte(anyKey.createdAt, since), lte(anyKey.createdAt, until)))})`,
-          MAX_ALERTS_PER_HOUR,
-        ),
+        lt(emailedSince(since), MAX_ALERTS_PER_HOUR),
+        lt(emailedSince(midnight), perDay),
       ),
     )
     .returning({ id: opsFailure.id });
@@ -222,8 +237,8 @@ async function warnIfOverQuota(app: AlertContext, sent: number, now: number): Pr
   log.warn("email.daily_threshold", { sent, threshold: app.config.emailDailyAlertAt });
   const content = render(subject(app, `Email warning: ${sent} sent today`), [
     `${site.name} has sent ${sent} emails since midnight UTC (${day}). The warning line is EMAIL_DAILY_ALERT_AT = ${app.config.emailDailyAlertAt}.`,
-    "Resend's free plan allows 100 emails a day for the whole account, shared by every app and project on it. Past the limit, sends fail with HTTP 429 and are not retried: sign-in and password-reset mail stops in every app until midnight UTC.",
-    "Check the Resend dashboard's usage. If it's a spike from a script on a public form, see the abuse section of docs/ops/runbook.md.",
+    "The lab's mail Worker sends at most 50 emails a day for one app, preview and production together, and 90 for all apps. Past either limit, sends fail with HTTP 429 and are not retried: this app's confirmation and password-reset mail stops until midnight UTC, and so do these alerts.",
+    "If it's a spike from a script on a public form, see the abuse section of docs/ops/runbook.md.",
     app.config.appUrl,
   ]);
   await sendToAlertEmails(app, content, `email-quota-${day}`);
@@ -239,7 +254,7 @@ export function withEmailMonitoring(app: AlertContext): Mailer {
       try {
         await app.mailer.send(message);
       } catch (error) {
-        const status = error instanceof EmailSendError ? `HTTP ${error.status}` : errorClass(error);
+        const status = error instanceof EmailSendError ? sendStatus(error) : errorClass(error);
         await reportFailure(app, { source: "email", key: status, error });
         throw error;
       }

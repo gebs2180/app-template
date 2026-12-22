@@ -20,7 +20,7 @@ describe("the early-access banner", () => {
   const base = {
     APP_ENV: "local",
     APP_URL,
-    EMAIL_FROM: "App <onboarding@resend.dev>",
+    EMAIL_FROM: "App <noreply@autoshed.app>",
     BETTER_AUTH_SECRET: "a".repeat(32),
   };
 

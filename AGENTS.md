@@ -20,7 +20,7 @@ Plans and decisions live in `gebs2180/autonomy`.
 | Data     | D1 through Drizzle ORM; migrations by drizzle-kit, applied by `wrangler d1 migrations apply`      |
 | Auth     | Better Auth: email + password, email verification, password reset; sessions and rate limits in D1 |
 | Payments | Stripe Checkout (test mode), webhook at `/api/stripe/webhook`                                     |
-| Email    | Resend HTTP API; logged to the terminal locally when `RESEND_API_KEY` is empty                    |
+| Email    | The lab's shared mail Worker (`MAIL` service binding); logged to the terminal locally             |
 | Tests    | Vitest 5: `workers` project in workerd (`@cloudflare/vitest-plugin`), `node` project for scripts  |
 
 React Router: this is v8 (what Cloudflare's template installs today); v7 docs mostly apply. Read
@@ -276,8 +276,9 @@ Four switches in `wrangler.jsonc` `vars` (every environment), validated by `pars
 
 ## Tests
 
-- Workers tests use fake keys defined in `vitest.config.ts`, never real ones, and stub outbound `fetch` (Stripe,
-  Resend). Helpers in `test/workers/helpers.ts`: `createSignedInUser`, `createAppContext`, `routeArgs`, `post`.
+- Workers tests use fake keys defined in `vitest.config.ts`, never real ones, and stub outbound `fetch` (Stripe).
+  Mail goes to a stand-in `MAIL` binding. Helpers in `test/workers/helpers.ts`: `createSignedInUser`,
+  `createAppContext`, `routeArgs`, `post`.
 - Storage is isolated per test file, not per test: use unique emails and ids within a file.
 - Write fake Stripe-looking values from parts (`["sk", "test", "x"].join("_")`) so secret scanners stay quiet.
 - Property tests (`*.property.test.ts`, fast-check) cover Stripe webhook redelivery and ordering, `ownedBy` scoping
@@ -301,7 +302,7 @@ Journeys are in `e2e/journeys/open/` and `e2e/journeys/invite/` (one file each: 
 export, delete-account, worst-case, invite). The harness is `e2e/fixtures.ts` and `e2e/harness/`.
 
 - **Nothing leaves the computer.** The build uses a test-only Worker entry (`e2e/harness/worker.ts`, through
-  `vite.e2e.config.ts`) that sends the Worker's calls to Stripe, Resend and Turnstile to a local stand-in
+  `vite.e2e.config.ts`) that sends the Worker's calls to Stripe, Turnstile and mail to a local stand-in
   (`e2e/harness/fakes.ts`) and refuses every other host. It works only when `APP_ENV` is `local` and the stand-in is on
   this computer; `test/workers/e2e-harness.test.ts` and `test/node/e2e-harness.test.ts` hold that, and that no deploy
   can include it. In the browser, Playwright answers the Stripe Checkout page and the Turnstile script and fails the
@@ -415,10 +416,10 @@ No retries are configured: a test that fails once has failed. On failure the tra
    the Stripe webhook endpoint (`<APP_URL>/api/stripe/webhook`, events `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
    `checkout.session.expired`, `charge.refunded`, `charge.dispute.closed`), Managed Payments on in test mode,
-   Resend, the secrets, the deploy and the smoke test. Zach runs every step that
-   changes Cloudflare, Stripe or Resend.
+   the secrets, the deploy and the smoke test. Zach runs every step that changes Cloudflare or Stripe. Email needs no
+   step: the `MAIL` binding already names the app.
 6. Production follows the same steps with `--env production` and the `:production` scripts, after setting its
-   database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
+   database id and `APP_URL` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
    `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
 7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test`, `build` and `e2e` and the
    `owner-paths` check, and creates the `owner-approved` label ([docs/deploy.md](docs/deploy.md), "Owner-only
@@ -463,6 +464,9 @@ No retries are configured: a test that fails once has failed. On failure the tra
   data collection off and events scrubbed; `Reply-To: SUPPORT_EMAIL`; the maintenance banner as a secret so it needs
   no code deploy; email alerts, counter and daily summary on the app's own Resend; the CI migration guard. Which
   Sentry account and the support promise are Zach's (queue G2, G3). (Session, 2026-12-15)
+- Email goes through the lab's one mail Worker, `autoshed-mail` (`gebs2180/autonomy`), over a service binding, and no
+  longer through a Resend key of the app's own: a new app sends email with no manual step. Deployed, the binding is
+  required and `EMAIL_FROM` must be at exactly `autoshed.app`. (Zach, 2026-12-21)
 - `ACCESS_MODE` (`open`, `invite`, `closed`) replaces `PUBLIC_SIGNUP`, with invite codes checked inside Better Auth
   and made in `/admin`, and a welcome email after verification (app-first review, section 5, row 2). The template
   default stays `"open"`; each app's mode is Zach's call. (Session, 2026-12-18)

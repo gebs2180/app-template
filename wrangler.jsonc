@@ -7,7 +7,7 @@
  * - env.preview = the shared test deployment (Stripe test mode, real email).
  * - env.production = the live app.
  *
- * Bindings (`d1_databases`, `r2_buckets`, `queues`), `vars` and `secrets` are NOT inherited by
+ * Bindings (`services`, `d1_databases`, `r2_buckets`, `queues`), `vars` and `secrets` are NOT inherited by
  * environments: repeat them in every env block. After changing bindings or vars, run `npm run typegen`.
  *
  * The Cloudflare Vite plugin picks the environment at build time from CLOUDFLARE_ENV
@@ -28,7 +28,7 @@
   "vars": {
     "APP_ENV": "local",
     "APP_URL": "http://localhost:5173",
-    "EMAIL_FROM": "App Template <onboarding@resend.dev>",
+    "EMAIL_FROM": "App Template <noreply@autoshed.app>",
     "STRIPE_ALLOW_LIVE_KEYS": "false",
     // Feature switches. WAITLIST_ENABLED ("true"/"false") is the landing-page stack: waitlist form, page-view
     // counts, Turnstile and /admin (it needs ADMIN_EMAILS and both Turnstile keys when deployed). ACCESS_MODE is who
@@ -50,14 +50,15 @@
     // Reply-To on the app's email and the contact address in the page footer ("" turns both off). Who reads it and
     // how fast is Zach's to promise; the address must have an Email Routing rule before it goes out.
     "SUPPORT_EMAIL": "support@autoshed.app",
-    // One warning a day to ADMIN_EMAILS when this app has sent this many emails since midnight UTC. Resend's free
-    // plan allows 100 a day for the whole account, shared by every app on it, so warn well before.
-    "EMAIL_DAILY_ALERT_AT": "80",
+    // One warning a day to ADMIN_EMAILS when this app has sent this many emails since midnight UTC. The shared
+    // mail Worker sends at most 50 a day for one app, preview and production together, so warn before that.
+    "EMAIL_DAILY_ALERT_AT": "40",
   },
   // Names only. Values go in .dev.vars (local) or `wrangler secret put --env <env>` (deployed).
   // Wrangler loads ONLY the names listed here from .dev.vars, so every secret the app reads must be listed,
   // even the ones that may stay empty locally. Locally only BETTER_AUTH_SECRET needs a value: with empty Stripe
-  // keys checkout is switched off, and with an empty RESEND_API_KEY emails are printed to the terminal.
+  // keys checkout is switched off. Email needs no secret: deployed it goes through the MAIL binding, and locally, with
+  // no binding, it is printed to the terminal.
   // Two optional settings are left out on purpose (app/env.d.ts): SENTRY_DSN (error reporting is off without it) and
   // MAINTENANCE_BANNER. Set them with `wrangler secret put`; see docs/ops/monitoring.md.
   "secrets": {
@@ -65,7 +66,6 @@
       "BETTER_AUTH_SECRET",
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
-      "RESEND_API_KEY",
       "ADMIN_EMAILS",
       "TURNSTILE_SECRET_KEY",
     ],
@@ -128,19 +128,29 @@
         // Reply-To on the app's email and the contact address in the page footer ("" turns both off).
         "SUPPORT_EMAIL": "support@autoshed.app",
         // One warning a day to ADMIN_EMAILS when this app has sent this many emails since midnight UTC.
-        "EMAIL_DAILY_ALERT_AT": "80",
+        "EMAIL_DAILY_ALERT_AT": "40",
       },
       "secrets": {
         "required": [
           "BETTER_AUTH_SECRET",
           "STRIPE_SECRET_KEY",
           "STRIPE_WEBHOOK_SECRET",
-          "RESEND_API_KEY",
           "ADMIN_EMAILS",
           "TURNSTILE_SECRET_KEY",
         ],
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      // All email goes through the lab's shared mail Worker, which holds the only Resend key (docs/deploy.md, step 5).
+      // `app` is who it counts and limits; `npm run new-app` sets it. Not inherited, so both environments repeat it. A
+      // deploy fails while no Worker named autoshed-mail exists in the account.
+      "services": [
+        {
+          "binding": "MAIL",
+          "service": "autoshed-mail",
+          "entrypoint": "MailSender",
+          "props": { "app": "app-template" },
+        },
+      ],
       // Off in the template's preview, so its slot goes to an app (Zach, 2026-12-18). The empty list removes the
       // deployed schedule; leaving the key out would keep it. An app that wants the daily summary on its preview sets
       // ["0 8 * * *"] here, after counting the account's Cron Triggers.
@@ -168,7 +178,7 @@
       "vars": {
         "APP_ENV": "production",
         "APP_URL": "https://REPLACE_ME.example",
-        "EMAIL_FROM": "App Template <noreply@REPLACE_ME.example>",
+        "EMAIL_FROM": "App Template <noreply@autoshed.app>",
         // Live Stripe keys stay refused unless this is "true". Only Zach flips it, at launch.
         "STRIPE_ALLOW_LIVE_KEYS": "false",
         // Feature switches. WAITLIST_ENABLED ("true"/"false") is the landing-page stack: waitlist form, page-view
@@ -189,19 +199,29 @@
         // Reply-To on the app's email and the contact address in the page footer ("" turns both off).
         "SUPPORT_EMAIL": "support@autoshed.app",
         // One warning a day to ADMIN_EMAILS when this app has sent this many emails since midnight UTC.
-        "EMAIL_DAILY_ALERT_AT": "80",
+        "EMAIL_DAILY_ALERT_AT": "40",
       },
       "secrets": {
         "required": [
           "BETTER_AUTH_SECRET",
           "STRIPE_SECRET_KEY",
           "STRIPE_WEBHOOK_SECRET",
-          "RESEND_API_KEY",
           "ADMIN_EMAILS",
           "TURNSTILE_SECRET_KEY",
         ],
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      // All email goes through the lab's shared mail Worker, which holds the only Resend key (docs/deploy.md, step 5).
+      // `app` is who it counts and limits; `npm run new-app` sets it. Not inherited, so both environments repeat it. A
+      // deploy fails while no Worker named autoshed-mail exists in the account.
+      "services": [
+        {
+          "binding": "MAIL",
+          "service": "autoshed-mail",
+          "entrypoint": "MailSender",
+          "props": { "app": "app-template" },
+        },
+      ],
       "triggers": { "crons": ["0 8 * * *"] },
       "d1_databases": [
         {

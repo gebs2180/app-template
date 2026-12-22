@@ -1,23 +1,25 @@
 /**
  * Outgoing email behind a small interface.
  *
- * - With RESEND_API_KEY set: sends through the Resend HTTP API.
- * - Without it (local development only; config validation requires the key elsewhere): logs the message, links
- *   included, so you can click verification and reset links from the terminal.
+ * - With the `MAIL` service binding (every deployed environment): sends through the lab's shared mail Worker, which
+ *   holds the Resend key and the daily limits. This app has no key of its own (app/lib/mail-binding.ts).
+ * - Without it (local development only; config validation requires it elsewhere): logs the message, links included, so
+ *   you can click verification and reset links from the terminal.
  *
  * Every message carries `Reply-To: SUPPORT_EMAIL` when it is set: mail comes from a noreply address, and a reply
  * to that is dropped. Request code sends through `getMailer` (app/lib/mailer.server.ts), which also counts sends and
  * alerts on failures.
  */
-import type { AppConfig } from "./config.server";
+import type { AppConfig, AppEnvName } from "./config.server";
 import { log } from "./log.server";
+import type { MailBinding, MailResult } from "./mail-binding";
 
 export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
   html: string;
-  /** Resend skips a second send with the same key within 24 hours. */
+  /** A second send with the same key within 24 hours is skipped. */
   idempotencyKey?: string;
 }
 
@@ -30,61 +32,58 @@ export class EmailSendError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** The mail Worker's reason (`MailFailureCode`), or "unreachable" when the call itself failed. */
+    readonly code?: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
   }
 }
 
-const RESEND_ENDPOINT = "https://api.resend.com/emails";
-
-export function createResendMailer(options: {
-  apiKey: string;
+export function createSharedMailer(options: {
+  binding: MailBinding;
   from: string;
-  userAgent: string;
+  /**
+   * Goes in front of every idempotency key: preview and production are one app to the mail Worker, and a key such as
+   * "today's summary" must not make one of them silence the other.
+   */
+  appEnv: AppEnvName;
   /** Where replies go. Without it, replies go to `from`. */
-  replyTo?: string;
-  fetch?: typeof fetch;
+  replyTo?: string | undefined;
 }): Mailer {
-  const doFetch = options.fetch ?? fetch;
   return {
     async send(message) {
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${options.apiKey}`,
-        "Content-Type": "application/json",
-        // Resend rejects requests without a User-Agent (403).
-        "User-Agent": options.userAgent,
-      };
-      if (message.idempotencyKey) headers["Idempotency-Key"] = message.idempotencyKey;
-
-      const response = await doFetch(RESEND_ENDPOINT, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
+      let result: MailResult;
+      try {
+        result = await options.binding.send({
           from: options.from,
-          to: [message.to],
-          ...(options.replyTo ? { reply_to: [options.replyTo] } : {}),
+          to: message.to,
           subject: message.subject,
           text: message.text,
           html: message.html,
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok) {
-        // The body explains the failure (bad sender domain, rate limit...). It never echoes the API key.
-        const detail = (await response.text()).slice(0, 500);
-        throw new EmailSendError(`Resend responded ${response.status}: ${detail}`, response.status);
+          ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+          ...(message.idempotencyKey ? { idempotencyKey: `${options.appEnv}/${message.idempotencyKey}` } : {}),
+        });
+      } catch (cause) {
+        throw new EmailSendError("The mail Worker didn't answer", 503, "unreachable", { cause });
       }
-      const result = await response.json<{ id?: string }>();
-      log.info("email.sent", { provider: "resend", emailId: result.id, subject: message.subject });
+      if (!result.ok) {
+        throw new EmailSendError(
+          `The mail Worker didn't send it (${result.code}): ${result.message}`,
+          result.status,
+          result.code,
+        );
+      }
+      log.info("email.sent", { provider: "autoshed-mail", emailId: result.id, subject: message.subject });
     },
   };
 }
 
-export function createConsoleMailer(options: { replyTo?: string } = {}): Mailer {
+export function createConsoleMailer(options: { replyTo?: string | undefined } = {}): Mailer {
   return {
     send(message) {
       log.info("email.console", {
-        note: "RESEND_API_KEY is not set, so this email was logged instead of sent",
+        note: "Local development has no mail binding, so this email was logged instead of sent",
         to: message.to,
         replyTo: options.replyTo,
         subject: message.subject,
@@ -95,18 +94,18 @@ export function createConsoleMailer(options: { replyTo?: string } = {}): Mailer 
   };
 }
 
-export function createMailer(config: AppConfig, appName: string): Mailer {
-  if (config.resendApiKey) {
-    return createResendMailer({
-      apiKey: config.resendApiKey,
+export function createMailer(config: AppConfig): Mailer {
+  if (config.mail) {
+    return createSharedMailer({
+      binding: config.mail,
       from: config.emailFrom,
       replyTo: config.supportEmail,
-      userAgent: `${appName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}/1.0`,
+      appEnv: config.appEnv,
     });
   }
   if (config.appEnv !== "local") {
     // parseConfig already refuses this; keep the guard so console mail (which logs links) never runs deployed.
-    throw new Error("RESEND_API_KEY is required outside local development");
+    throw new Error("The MAIL binding is required outside local development");
   }
   return createConsoleMailer({ replyTo: config.supportEmail });
 }
