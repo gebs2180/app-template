@@ -94,6 +94,9 @@ npm.cmd run results -- --env preview --signups 25 --clicks 6 --since 2027-01-05 
   such as `{"views": 412, "signups": 30, "clicks": [{"plan": "Solo", "monthlyCents": 1900, "clicks": 3}]}`.
 - **Marks** (at least one, each "this many or more"): `--signups`, `--clicks` (all plans together), `--views`.
 - **Dates** (optional, UTC days, both inclusive): `--since`, `--until`.
+- **One link** (optional): `--utm-source direct-note` counts only the views and sign-ups that came with that
+  `?utm_source=`. Use it whenever the pass mark is about one channel: without it, sign-ups from every channel count
+  towards the mark. It can't go with `--clicks` (price clicks are stored without a source) or `--counts`.
 
 It prints the page views, the waitlist sign-ups and the price clicks by plan, each rate with a 95% range, then
 `PASS` or `FAIL` per mark, then a line starting `Sample-size caveat:`. The word "validated" never appears in its

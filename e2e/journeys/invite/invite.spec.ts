@@ -120,6 +120,13 @@ test("invite: signed-out pages offer no “Create account” link", async ({ pag
   await expect(page.getByRole("link", { name: /Create (an )?account/ }), "sign-in page").toHaveCount(0);
 });
 
+test("invite: a page that doesn't exist offers no account links", async ({ page }) => {
+  await page.goto("/no-such-page");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Create (an )?account|Sign in/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Go to the home page" })).toBeVisible();
+});
+
 test("invite: the harness can seed an account in invite mode, for journeys that start signed in", async ({
   page,
   accounts,

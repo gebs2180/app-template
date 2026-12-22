@@ -73,7 +73,12 @@ export async function joinWaitlist(app: AppContext, request: Request, form: Form
       token: formText(form, TURNSTILE_FIELD),
       ip: request.headers.get("cf-connecting-ip"),
     });
-    if (result === "failed") return refuse(400, "The spam check didn't pass. Wait for it to finish, then try again.");
+    if (result === "failed") {
+      return refuse(
+        400,
+        "The spam check didn't pass. Wait for it to finish, then try again. If it never shows up, turn on JavaScript, turn off any ad blocker for this page and reload.",
+      );
+    }
     if (result === "unavailable") return refuse(503, "The spam check isn't responding. Try again in a minute.");
   }
 

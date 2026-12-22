@@ -20,6 +20,7 @@ import {
 import { parseConfig } from "~/lib/config.server";
 import { createMailer, createResendMailer, EmailSendError, type EmailMessage, type Mailer } from "~/lib/email.server";
 import { routeKey } from "~/lib/observability.server";
+import { site } from "~/lib/site";
 import { loader as rootLoader } from "~/root";
 
 import { createFetchHandler } from "../../workers/handler";
@@ -208,7 +209,7 @@ describe("failure alerts", () => {
 
     expect(mailer.sent).toHaveLength(3);
     expect(mailer.sent[0]?.to).toBe("ops@example.test");
-    expect(mailer.sent[0]?.subject).toBe("[App Template preview] Failed: Server error on a page or API call");
+    expect(mailer.sent[0]?.subject).toBe(`[${site.name} preview] Failed: Server error on a page or API call`);
     expect(mailer.sent[0]?.text).toContain("Where: GET /a");
     expect(mailer.sent[0]?.text).toContain("Error: TypeError");
     const rows = await db.select().from(opsFailure).where(eq(opsFailure.key, "GET /a"));

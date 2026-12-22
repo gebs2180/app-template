@@ -5,6 +5,7 @@
  *
  *   npm run results -- --local --signups 25 --clicks 6
  *   npm run results -- --env preview --signups 25 --clicks 6 --since 2027-01-05 --until 2027-01-19
+ *   npm run results -- --env preview --signups 2 --utm-source direct-note
  *   npm run results -- --counts saved.json --signups 25
  *
  * Where the counts come from (one of):
@@ -15,6 +16,8 @@
  * Marks (at least one), each "this many or more", copied from the test plan:
  *   --signups <n>  --clicks <n> (all plans together)  --views <n>
  * Dates (optional, UTC days, both inclusive): --since <YYYY-MM-DD>  --until <YYYY-MM-DD>
+ * One link's visitors (optional): --utm-source <source>, for a mark that counts one channel only. It applies to views
+ *   and sign-ups; price clicks are stored without a source, so it can't go with --clicks (or with --counts).
  *
  * Exits 0 whether the marks pass or fail (a fail is a result), 2 on bad arguments, 1 when the counts can't be read.
  */
@@ -23,6 +26,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { formatMonthly } from "../app/lib/price-click.ts";
+import { TRAFFIC_SOURCES, type TrafficSource } from "../app/lib/traffic.ts";
 
 import { isMain } from "./lib/is-main.ts";
 import { checkDay, countsFromRows, resultQueries, type ResultCounts } from "./lib/results-sql.ts";
@@ -40,15 +44,23 @@ export interface ResultsArgs {
   marks: Marks;
   since: string | undefined;
   until: string | undefined;
+  utmSource?: TrafficSource;
 }
 
 const USAGE =
   "Usage: npm run results -- (--local | --env preview|production | --counts <file>) [--signups <n>] [--clicks <n>] " +
-  "[--views <n>] [--since YYYY-MM-DD] [--until YYYY-MM-DD]";
+  "[--views <n>] [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--utm-source <source>]";
 
 function whole(value: string | undefined, name: string): number {
   if (value === undefined || !/^\d{1,9}$/.test(value)) throw new Error(`${name} needs a whole number, like ${name} 25`);
   return Number(value);
+}
+
+/** Only a source the app stores by name: a mistyped one would count nothing and read as a fail. */
+function knownSource(value: string | undefined): TrafficSource {
+  const known = TRAFFIC_SOURCES.find((source) => source === value);
+  if (!known) throw new Error(`--utm-source must be one of ${TRAFFIC_SOURCES.join(", ")}`);
+  return known;
 }
 
 export function parseResultsArgs(argv: string[]): ResultsArgs {
@@ -56,6 +68,7 @@ export function parseResultsArgs(argv: string[]): ResultsArgs {
   const marks: Marks = {};
   let since: string | undefined;
   let until: string | undefined;
+  let utmSource: TrafficSource | undefined;
   const setSource = (next: ResultsArgs["source"]) => {
     if (source) throw new Error("Give only one of --local, --env and --counts");
     source = next;
@@ -94,6 +107,9 @@ export function parseResultsArgs(argv: string[]): ResultsArgs {
       case "--until":
         until = checkDay(value() ?? "", "--until");
         break;
+      case "--utm-source":
+        utmSource = knownSource(value());
+        break;
       default:
         throw new Error(`Unknown argument ${flag ?? ""}`);
     }
@@ -103,7 +119,13 @@ export function parseResultsArgs(argv: string[]): ResultsArgs {
     throw new Error("Give at least one mark from the test plan: --signups, --clicks or --views");
   }
   if (since && until && since > until) throw new Error("--since must not be after --until");
-  return { source, marks, since, until };
+  if (utmSource && marks.clicks !== undefined) {
+    throw new Error("--utm-source can't go with --clicks: price clicks are stored without a source");
+  }
+  if (utmSource && source.kind === "file") {
+    throw new Error("--utm-source can't go with --counts: a saved file has totals only");
+  }
+  return { source, marks, since, until, ...(utmSource ? { utmSource } : {}) };
 }
 
 /** Wilson score interval at 95%, as percentages with one decimal. */
@@ -130,19 +152,27 @@ export function formatResults(
   counts: ResultCounts,
   marks: Marks,
   label: string,
-  range: Partial<Pick<ResultsArgs, "since" | "until">> = {},
+  range: Partial<Pick<ResultsArgs, "since" | "until" | "utmSource">> = {},
 ): string[] {
   const clicks = counts.clicks.reduce((total, row) => total + row.clicks, 0);
   const period =
     range.since || range.until ? `${range.since ?? "the start"} to ${range.until ?? "today"} (UTC days)` : "all days";
   const lines = [
     `Results from ${label}, ${period}`,
+    range.utmSource
+      ? `Counting only visits and sign-ups from ?utm_source=${range.utmSource}`
+      : "Counting every source together (--utm-source counts one)",
     "",
     "Counts",
     `Page views (home page, not unique visitors): ${counts.views}`,
     `Waitlist sign-ups: ${counts.signups}${rateOfViews(counts.signups, counts.views)}`,
-    `Price clicks (once per plan, visitor and day): ${clicks}${rateOfViews(clicks, counts.views)}`,
-    ...counts.clicks.map((row) => `  ${row.plan} (${formatMonthly(row.monthlyCents)} a month): ${row.clicks}`),
+    // Stored without a source, so a report on one source leaves them out.
+    ...(range.utmSource
+      ? []
+      : [
+          `Price clicks (once per plan, visitor and day): ${clicks}${rateOfViews(clicks, counts.views)}`,
+          ...counts.clicks.map((row) => `  ${row.plan} (${formatMonthly(row.monthlyCents)} a month): ${row.clicks}`),
+        ]),
     "",
     "Against the pass mark",
   ];
@@ -155,7 +185,7 @@ export function formatResults(
   lines.push(
     "",
     `Sample-size caveat: these are small counts from one page over one period (${counts.views} views, ` +
-      `${counts.signups} sign-ups, ${clicks} price clicks). A pass means the marks in the test plan were met, not ` +
+      `${counts.signups} sign-ups${range.utmSource ? "" : `, ${clicks} price clicks`}). A pass means the marks in the test plan were met, not ` +
       "that people will pay; a pass or fail by a few could be chance, so read the ranges above and the replies " +
       "before deciding anything.",
   );
@@ -195,7 +225,7 @@ export function readCounts(args: ResultsArgs): ResultCounts {
   return countsFromRows({
     views: query(args.source, queries.views),
     signups: query(args.source, queries.signups),
-    clicks: query(args.source, queries.clicks),
+    clicks: args.utmSource ? [] : query(args.source, queries.clicks),
   });
 }
 
