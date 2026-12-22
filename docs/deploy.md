@@ -106,8 +106,8 @@ read it, and Wrangler refuses to deploy while a listed secret is unset. Skip ste
 Needed while `WAITLIST_ENABLED` is `"true"`: the Worker refuses to start in `preview` or `production` without both
 Turnstile keys. In the Cloudflare dashboard (lab account > **Turnstile > Add widget**): hostname
 `template.autoshed.app`, mode **Managed**. The **site key** is public: it goes into `TURNSTILE_SITE_KEY` in
-`env.preview.vars` in `wrangler.jsonc`, through a small PR together with the database id. The **secret key** goes
-only into `wrangler secret put` in step 6.
+`env.preview.vars` in `wrangler.jsonc` (`new-app` leaves it empty), through a small PR together with the database id.
+The **secret key** goes only into `wrangler secret put` in step 6.
 
 ## 4. Stripe: webhook endpoint (Zach, test mode)
 
@@ -296,10 +296,11 @@ that the commit is `git rev-parse --short origin/main`.
 
 Then, with the landing-page stack on, check the landing page by hand in a browser:
 
-1. Open `https://template.autoshed.app/?utm_source=direct-note` in a private window, wait for the spam check and
-   join the waitlist with a test address and a test answer.
-2. Sign in at `/sign-in?redirectTo=%2Fadmin` (step 7a). The row is there under `direct-note`, with its answer and a
-   view counted. Download the CSV once.
+1. Open `https://template.autoshed.app/?utm_source=test` in a private window, wait for the spam check and join the
+   waitlist with a test address and a test answer. Never test with a real channel's link, like `direct-note`: page
+   views can't be taken back out of its count.
+2. Sign in at `/sign-in?redirectTo=%2Fadmin` (step 7a). The row is there under `other`, with its answer and a view
+   counted. Download the CSV once.
 3. Delete the test row. With `ACCESS_MODE` `"closed"`, check that `/sign-up` answers "Page not found".
 
 With `ACCESS_MODE` `"invite"`: in `/admin`, make an invite link (1 use, 1 day), open it in a private window and sign

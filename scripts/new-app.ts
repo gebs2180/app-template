@@ -71,10 +71,15 @@ function renameText({ slug, name }: NewAppOptions): (content: string) => string 
 /**
  * A new app must not deploy onto the template's databases: reset the preview and production D1 ids to placeholders,
  * which `wrangler deploy` refuses. The lab account id stays: every app deploys to the same account.
+ *
+ * Nor may it keep the template's Turnstile site key, whose widget works only on the template's host. Empty, not a
+ * placeholder: with the waitlist on, the deployed Worker then answers 500 and its log names the missing setting,
+ * where a made-up key would show visitors a spam check that never passes.
  */
 export function resetDeployTargets(wrangler: string): string {
   let databaseName = "";
   return wrangler
+    .replace(/"TURNSTILE_SITE_KEY":\s*"[^"]*"/g, '"TURNSTILE_SITE_KEY": ""')
     .split("\n")
     .map((line) => {
       databaseName = /"database_name":\s*"([^"]*)"/.exec(line)?.[1] ?? databaseName;
@@ -180,6 +185,9 @@ export function nextSteps({ slug }: NewAppOptions): string {
   4. Deploy the preview at https://${previewHost(slug)} by following docs/deploy.md. Zach runs every step that
      changes Cloudflare, Stripe or Resend, starting with:
        npx wrangler d1 create ${slug}-preview --config wrangler.jsonc
+     Then put two values in wrangler.jsonc: the new database's id, and TURNSTILE_SITE_KEY in env.preview.vars, from
+     a new Turnstile widget for ${previewHost(slug)} (docs/deploy.md, step 3a). It is empty now: while the waitlist
+     is on, the deployed app answers 500 until it is set.
   5. Production comes later: create ${slug}-production, then set its database id, APP_URL, EMAIL_FROM and routes
      (its host) in wrangler.jsonc.`;
 }

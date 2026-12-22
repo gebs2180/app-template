@@ -9,6 +9,7 @@ export interface ResultCounts {
   clicks: { plan: string; monthlyCents: number; clicks: number }[];
 }
 
+const SOURCE = /^[a-z]+(-[a-z]+)*$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A "YYYY-MM-DD" that is a real date, or undefined. Throws on anything else, so nothing else reaches the SQL. */
@@ -24,14 +25,20 @@ export function checkDay(value: string | undefined, name: string): string | unde
   return value;
 }
 
-/** Three SELECTs, inclusive of both days. Days are checked first, so they are safe to put in the text. */
-export function resultQueries(range: { since?: string; until?: string }): {
+/**
+ * Three SELECTs, inclusive of both days, for every source or for one. The days and the source are checked first, so
+ * they are safe to put in the text. Price clicks are stored without a source: that SELECT never filters by it.
+ */
+export function resultQueries(range: { since?: string; until?: string; utmSource?: string }): {
   views: string;
   signups: string;
   clicks: string;
 } {
   const since = checkDay(range.since, "since");
   const until = checkDay(range.until, "until");
+  const source = range.utmSource;
+  if (source !== undefined && !SOURCE.test(source)) throw new Error("--utm-source must be a source's name");
+  const from = source ? [`utm_source = '${source}'`] : [];
   const days = (column: string) =>
     [since ? `${column} >= '${since}'` : "", until ? `${column} <= '${until}'` : ""].filter(Boolean);
   const where = (conditions: string[]) => (conditions.length ? ` where ${conditions.join(" and ")}` : "");
@@ -40,8 +47,8 @@ export function resultQueries(range: { since?: string; until?: string }): {
     until ? `created_at < ${Date.parse(`${until}T00:00:00Z`) + 24 * 60 * 60 * 1000}` : "",
   ].filter(Boolean);
   return {
-    views: `select coalesce(sum(views), 0) as total from page_view${where(days("day"))}`,
-    signups: `select count(*) as total from waitlist${where(joined)}`,
+    views: `select coalesce(sum(views), 0) as total from page_view${where([...days("day"), ...from])}`,
+    signups: `select count(*) as total from waitlist${where([...joined, ...from])}`,
     clicks:
       `select plan, monthly_cents as monthlyCents, sum(clicks) as clicks from price_click${where(days("day"))} ` +
       `group by plan, monthly_cents order by plan, monthly_cents`,

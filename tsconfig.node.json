@@ -11,8 +11,9 @@
     "app/lib/stripe-events.ts",
     // The CSV export's pure helpers, property-tested in test/node/csv.property.test.ts.
     "app/lib/csv.ts",
-    // The price click's plan parsing and price format, used by scripts/results.ts.
-    "app/lib/price-click.ts"
+    // The price click's plan parsing and price format, and the traffic sources, used by scripts/results.ts.
+    "app/lib/price-click.ts",
+    "app/lib/traffic.ts"
   ],
   // Loaded only by the Better Auth CLI (it imports app code, which the cloudflare project typechecks).
   // test/node/e2e-harness.test.ts imports e2e/harness/local-only.ts, so the e2e project typechecks it.

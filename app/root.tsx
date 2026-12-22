@@ -114,7 +114,8 @@ function PrivacyLink() {
 
 function SiteHeader() {
   const home = useHomeTarget();
-  // Undefined when the root loader didn't run (e.g. it threw), so the header degrades to signed-out links.
+  // Undefined when the root loader didn't run (an unknown address, or it threw): no account links then, because
+  // whether sign-up is open, or who is signed in, isn't known.
   const data = useRouteLoaderData<typeof loader>("root");
   const user = data?.user ?? null;
   const navLink = ({ isActive }: { isActive: boolean }) =>
@@ -156,7 +157,7 @@ function SiteHeader() {
                 <SignOutButton />
               </li>
             </>
-          ) : data?.publicSignup !== false ? (
+          ) : data?.publicSignup ? (
             <>
               <li>
                 <NavLink to="/sign-in" className={navLink}>
