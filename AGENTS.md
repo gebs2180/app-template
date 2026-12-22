@@ -55,7 +55,9 @@ Zach runs anything that changes a server: `db:migrate:production`, `deploy:produ
 the smoke test on every merge to `main` ([docs/deploy.md](docs/deploy.md), step 8a). Sessions run read-only checks
 only, and never the deploy or migrate scripts.
 
-Before every commit: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` must pass.
+While working, run only the tests for what you changed (`npx vitest run <file>`). Before opening a PR,
+`npm run typecheck`, `npm run lint`, `npm test` and `npm run build` must pass: run them once, and again only if the code
+changes after that. For money, auth, security and migrations, check as much as you need to.
 
 ## Layout
 
