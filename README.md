@@ -28,9 +28,10 @@ Sign up, then open the confirmation link that the dev server prints in its termi
 `RESEND_API_KEY` is set). Or run `npm run db:seed` for a ready-made demo account.
 
 The home page starts as a landing page with a waitlist (the landing-page stack, `WAITLIST_ENABLED` in
-`wrangler.jsonc`; see "Landing-page stack" in [AGENTS.md](AGENTS.md)). To open `/admin` locally, put your account's
-address in `ADMIN_EMAILS` in `.dev.vars`. A demand test can also show plans with a disclosed "Choose plan" click
-and read its results against the test plan's pass mark: [docs/landing-page.md](docs/landing-page.md).
+`wrangler.jsonc`; see "Landing-page stack" in [AGENTS.md](AGENTS.md)). To open `/admin` locally, put an
+address in `ADMIN_EMAILS` in `.dev.vars` and run `npm run admin:create -- --local` for its account. A demand test can
+also show plans with a disclosed "Choose plan" click and read its results against the test plan's pass mark:
+[docs/landing-page.md](docs/landing-page.md).
 
 ### Optional: Stripe test checkout and real email
 

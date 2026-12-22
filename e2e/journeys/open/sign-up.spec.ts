@@ -68,3 +68,47 @@ test("sign-up: a password under 15 characters creates no account", async ({ page
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("That email and password don't match an account.")).toBeVisible();
 });
+
+test("sign-up: the emailed link, opened in another browser, asks for a password first", async ({
+  page,
+  browser,
+  mail,
+}) => {
+  const email = `two-browsers-${randomUUID().slice(0, 12)}@e2e.test`;
+  const typedFirst = "the passphrase typed at sign-up";
+  const chosen = "the passphrase chosen from the mail";
+
+  await test.step("someone signs up", async () => {
+    await page.goto("/sign-up");
+    await page.getByLabel("Name").fill("Test Newcomer");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(typedFirst);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  });
+
+  const elsewhere = await browser.newContext();
+  const phone = await elsewhere.newPage();
+  await test.step("the link opens a form for a password, not the account", async () => {
+    await phone.goto(mail.linkIn(await mail.waitFor(email, /^Confirm your email for /)));
+    await expect(phone.getByRole("heading", { name: "Choose a password to finish" })).toBeVisible();
+    await phone.getByLabel("New password", { exact: true }).fill(chosen);
+    await phone.getByLabel("Repeat the new password").fill(chosen);
+    await phone.getByRole("button", { name: "Save new password" }).click();
+    await expect(phone.getByText("Your email address is confirmed.")).toBeVisible();
+  });
+
+  const signIn = async (password: string) => {
+    await phone.goto("/sign-in");
+    await phone.getByLabel("Email").fill(email);
+    await phone.getByLabel("Password").fill(password);
+    await phone.getByRole("button", { name: "Sign in" }).click();
+  };
+  await test.step("only the password chosen there works", async () => {
+    await signIn(typedFirst);
+    await expect(phone.getByText("That email and password don't match an account.")).toBeVisible();
+    await signIn(chosen);
+    await expect(phone).toHaveURL(/\/dashboard$/);
+  });
+  await elsewhere.close();
+});
