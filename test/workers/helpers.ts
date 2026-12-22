@@ -1,10 +1,10 @@
+import { hashPassword } from "better-auth/crypto";
 import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
 import { RouterContextProvider } from "react-router";
 
 import { createDb } from "~/db/client.server";
-import { user } from "~/db/schema";
+import { account, user } from "~/db/schema";
 import { appContext, type AppContext } from "~/lib/app-context.server";
 import { getAuth } from "~/lib/auth.server";
 import { loadConfig } from "~/lib/config.server";
@@ -67,15 +67,21 @@ export async function createSignedInUser(
   const { app } = createAppContext();
   const auth = getAuth(app);
   const password = `test-password-${crypto.randomUUID()}`;
-  await auth.api.signUpEmail({ body: { name, email, password } });
-  await app.db.update(user).set({ emailVerified: true }).where(eq(user.email, email));
+  // Straight into the database, as scripts/create-admin.ts does: sign-up refuses the addresses in ADMIN_EMAILS.
+  const id = crypto.randomUUID();
+  await app.db.insert(user).values({ id, name, email, emailVerified: true });
+  await app.db.insert(account).values({
+    id: crypto.randomUUID(),
+    accountId: id,
+    providerId: "credential",
+    userId: id,
+    password: await hashPassword(password),
+  });
   const response = await auth.api.signInEmail({ body: { email, password }, asResponse: true });
   if (!response.ok) throw new Error(`Sign-in failed with status ${response.status}`);
   const cookie = response.headers
     .getSetCookie()
     .map((header) => header.split(";")[0])
     .join("; ");
-  const row = await app.db.select({ id: user.id }).from(user).where(eq(user.email, email)).get();
-  if (!row) throw new Error("User was not created");
-  return { id: row.id, cookie, password };
+  return { id, cookie, password };
 }

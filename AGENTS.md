@@ -138,6 +138,10 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - After changing Better Auth options or plugins, regenerate its tables:
   `npx auth@1.7.29 generate --config scripts/auth-schema.config.ts --output app/db/auth-schema.ts --yes`, then
   `npm run db:generate`.
+- The emailed confirmation link works in one step only in the browser that signed up (a signed cookie,
+  `app/lib/email-confirmation.server.ts`). Opened anywhere else, it leads to `/reset-password?confirm=1`: the person
+  chooses a password, which replaces the one typed at sign-up and confirms the address. Any completed password reset
+  confirms the address too. Keep it so: a password typed before the address was confirmed proves nothing.
 - Locally, verification and reset links are printed in the dev server's terminal.
 - The account page (`/account`) exports everything stored about the user as one CSV (`/account/export.csv`:
   account fields, sessions and sign-in methods without tokens or hashes, every table in `USER_OWNED_TABLES`, cells defused) and deletes the
@@ -215,8 +219,9 @@ Four switches in `wrangler.jsonc` `vars` (every environment), validated by `pars
   the browser can't skip either. Codes are 26 characters, stored as a SHA-256 hash, single- or multi-use (1 to
   100), expire (1 to 90 days), revocable, and guessed only at sign-up's rate limit. The link
   (`/sign-up?invite=<code>`) is shown once. "Create account" links show only while `"open"`. Existing accounts sign
-  in in every mode. After the address is confirmed, every new account gets a welcome email (`welcomeEmail`,
-  `afterEmailVerification`). A landing page uses `"closed"`, a first version `"invite"`.
+  in in every mode. After the address is confirmed, every new account gets a welcome email (`welcomeEmail`). A
+  landing page uses `"closed"`, a first version `"invite"`. The template's own preview is `"closed"`, which
+  `npm run new-app` sets back to `"open"` in a new app.
 - `CHECKOUT_ENABLED` (`"true"` by default): off, the dashboard hides and refuses checkout. A landing page and a
   first version turn it off.
 - `EARLY_ACCESS_BANNER` (`"false"` by default): on, every page carries a quiet notice that accounts are free early
@@ -231,7 +236,8 @@ Four switches in `wrangler.jsonc` `vars` (every environment), validated by `pars
   address listed in `ADMIN_EMAILS`; anyone else gets 404. It always shows usage counts (`usageCounts`, `app/lib/usage.server.ts`), the invites
   while sign-up is by invite, and the waitlist while the stack is on. Deployed, `ADMIN_EMAILS` is required while the
   stack is on or sign-up is by invite; when set it must be addresses, whatever the switches. The owner's account
-  comes from `npm run admin:create` while sign-up isn't open. The CSV export defuses cells that spreadsheets would
+  comes from `npm run admin:create` in every mode: sign-up makes no account for an address in `ADMIN_EMAILS`, and
+  answers as it does for an address that already has one. The CSV export defuses cells that spreadsheets would
   run as formulas.
 - Usage counts, the pass mark's instrument: accounts, confirmed accounts, accounts active today and in the last 7
   and 30 days, accounts by active days (0, 1, 2–4, 5–9, 10+), and rows and accounts-with-rows per table in
