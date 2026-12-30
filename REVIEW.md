@@ -16,8 +16,8 @@ so a pattern let through here ships in every app. Decided by Zach, 2026-12-17.
   not gated on `hasPaidPurchase`, no `metadata.appUrl`, or a live-key path that skips `STRIPE_ALLOW_LIVE_KEYS`.
 - Email to the wrong person or without consent: mail not through `getMailer`, a recipient taken from the request
   rather than the account, waitlist addresses mailed what they didn't ask for, an address in logs, alerts or Sentry.
-- A migration that loses data (drop, rename, `NOT NULL` without a default) or a `-- migration-guard` reason that
-  doesn't hold. A secret or real key lands in the repo, test keys included.
+- A migration that loses data (drop, rename, delete, update, `NOT NULL` without a default) or a `-- migration-guard`
+  reason that doesn't hold. A secret or real key lands in the repo, test keys included.
 
 ## Changes to the checks
 

@@ -15,6 +15,7 @@ this app's clone. Every one changes the live Worker or an account: Zach runs the
 | Daily summary, 08:00 UTC   | Failures, emails sent, new accounts and joins; **its absence** means the Worker or cron stopped | `ADMIN_EMAILS`, the cron in `wrangler.jsonc`    | `app/lib/jobs.server.ts`, `workers/scheduled.ts` |
 | Outside health check       | A Worker that can't start, a missing migration, deploy drift                                    | Nothing (GitHub Actions in `gebs2180/autonomy`) | `autonomy`, not this repo                        |
 | Migration guard (CI)       | A migration that would break `wrangler rollback`                                                | Nothing                                         | `scripts/check-migrations.ts`                    |
+| Own hosts (CI)             | A route, `APP_URL` or Worker name that belongs to another app                                   | Nothing                                         | `scripts/check-own-hosts.ts`                     |
 
 The alert emails go out through the shared mail Worker too, so they can't report it being down, over a limit or left
 with a refused Resend key, or this Worker failing to start. Sentry and the outside check cover those: the outside check
@@ -100,10 +101,10 @@ Workers Free), each environment's schedules counted separately: check the count 
 
 ## Migration guard
 
-CI's lint job runs `node scripts/check-migrations.ts`, which fails on a migration that drops a table or column, renames
-anything, or adds a `NOT NULL` column without a default: `wrangler rollback` swaps the code back but not the database,
-and the older code must still work. When such a migration is safe (expand first, deploy, contract in a later
-migration), add a line `-- migration-guard: <why it is safe>` to it.
+CI's lint job runs `node scripts/check-migrations.ts`, which fails on a migration that drops a table or column,
+renames anything, deletes or rewrites rows, adds a trigger, or adds a `NOT NULL` column without a default:
+`wrangler rollback` swaps the code back but not the database, and the older code must still work. When such a migration
+is safe (expand first, deploy, contract in a later migration), add a line `-- migration-guard: <why it is safe>` to it.
 
 ## Switches that need a paid plan or a new account (not built)
 

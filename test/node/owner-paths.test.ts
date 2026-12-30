@@ -118,6 +118,30 @@ describe("the owner-only path list (.github/owner-paths.json)", () => {
     }
   });
 
+  it("names the files that decide who may sign in, who sees whose data, and where the app is served", () => {
+    for (const path of [
+      "app/lib/auth-config.server.ts",
+      "app/lib/admin.server.ts",
+      "app/lib/invites.server.ts",
+      "app/db/owned.server.ts",
+      "wrangler.jsonc",
+      // Wrangler would read either of these as the configuration too.
+      "wrangler.json",
+      "wrangler.toml",
+      // The Cloudflare plugin in it can change the configuration that is deployed.
+      "vite.config.ts",
+      "react-router.config.ts",
+      ".env",
+      ".env.production",
+      "scripts/own-hosts.json",
+      "scripts/check-own-hosts.ts",
+    ]) {
+      expect(ownerOnlyFiles(config, [file(path)]), path).toHaveLength(1);
+      expect(ownerOnlyFiles(config, [file(path, "removed")]), path).toHaveLength(1);
+      expect(ownerOnlyFiles(config, [file("app/moved.ts", "renamed", path)]), path).toHaveLength(1);
+    }
+  });
+
   it("leaves ordinary app, test and docs files alone", () => {
     for (const path of [
       "app/routes/home.tsx",
@@ -321,6 +345,16 @@ describe("the check, end to end against a canned API (the brief's expected value
 
     const withMark = await check(config, marked(), fakeApi({ files, contents, labels: [config.label] }));
     expect(withMark.pass).toBe(true);
+  });
+
+  it("fails a migration that deletes or rewrites rows, guard line or not, until it is marked", async () => {
+    const files = [file("migrations/0009_rows.sql", "added")];
+    for (const sql of ["DELETE FROM `note`;", "UPDATE `user` SET `role` = 'admin';"]) {
+      const contents = { "migrations/0009_rows.sql": `-- migration-guard: tidying up\n${sql}\n` };
+      expect((await check(config, event("opened"), fakeApi({ files, contents }))).pass, sql).toBe(false);
+      const withMark = await check(config, marked(), fakeApi({ files, contents, labels: [config.label] }));
+      expect(withMark.pass, sql).toBe(true);
+    }
   });
 
   it("passes an additive migration, and fails when a migration can't be read", async () => {

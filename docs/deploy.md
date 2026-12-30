@@ -410,8 +410,9 @@ first: that stops it at once.
 ## 8b. Owner-only files (Zach)
 
 Some files decide how every pull request is judged: the workflows, the review guide, the rules in `AGENTS.md`, the
-deny rules, the check scripts. A pull request that touches one fails the `owner-paths` check until Zach has marked
-it (AGENTS.md, "Owner-only files"; Zach, 2026-12-20). The list is `.github/owner-paths.json`.
+deny rules, the check scripts. Others decide who may sign in, whose rows a request reaches, and which hosts the app
+serves. A pull request that touches one fails the `owner-paths` check until Zach has marked it (AGENTS.md, "Owner-only
+files"; Zach, 2026-12-20). The list is `.github/owner-paths.json`.
 
 ### Once per repository
 
