@@ -431,15 +431,20 @@ In the repository's folder, in this order:
    `.github/workflows/owner-paths.yml`; under "Restrict events" allow `pull_request_target` only; enforcement
    Active. `gh` fills in `{owner}` and `{repo}` from the folder.
 
-2. Create the label that is the mark:
+2. Create the label that is the mark, and the one for the agent hold (below):
 
    ```powershell
    gh label create owner-approved --color B60205 --description "The owner has read this pull request's owner-only changes"
    ```
 
-3. Open any pull request and confirm a check named `owner-paths` reports on it. A required check that never reports
-   blocks every pull request.
-4. Apply the ruleset on `main`, which requires `typecheck`, `lint`, `test`, `build`, `e2e` and `owner-paths`.
+   ```powershell
+   gh label create agent-pr-read --color 0E8A16 --description "Somebody has read this agent pull request's commits"
+   ```
+
+3. Open any pull request and confirm that checks named `owner-paths` and `agent-hold` report on it. A required check
+   that never reports blocks every pull request.
+4. Apply the ruleset on `main`, which requires `typecheck`, `lint`, `test`, `build`, `e2e`, `owner-paths` and
+   `agent-hold`.
    `docs/ops/main-ruleset.json` is the whole ruleset. For a repository that has none yet:
 
    ```powershell
@@ -449,10 +454,12 @@ In the repository's folder, in this order:
    For one that has a ruleset, replace it by its id (listed by `gh api "repos/{owner}/{repo}/rulesets"`), with
    `--method PUT` and `rulesets/` followed by the id.
 
-5. Add deny rules for the label commands to `.claude/settings.json` (Zach's edit; sessions are denied it), so a
-   session doesn't add the mark by accident. They match command text only, like every deny rule.
+5. Add deny rules for the commands that add `owner-approved` to `.claude/settings.json` (Zach's edit; sessions are
+   denied it), so a session doesn't add that mark by accident. They match command text only, like every deny rule.
+   Commands that add `agent-pr-read` stay allowed: the main session adds that one.
 
-A pull request last changed before step 1 has no `owner-paths` result. Push a commit to it, or close and reopen it.
+A pull request last changed before step 1, or before `agent-hold` was on `main`, has no result for that check. Push a
+commit to it, or close and reopen it.
 
 ### Marking a pull request
 
@@ -475,8 +482,32 @@ run on the pull request's branch. The check runs again and passes, and auto-merg
 
 Every session acts on GitHub as Zach, so a session could add the label itself. The gate stops the accidental case:
 a well-meant change that rewrites a rule or a check inside an ordinary pull request. It is not proof against a
-session that sets out to get past it. A separate GitHub identity for build agents, with code-owner review, comes
-before the first builder pilot (autonomy `docs/decisions.md`, 2026-12-20).
+session that sets out to get past it. That includes builder and ops runs, so the label alone doesn't prove that Zach
+added it. The real lock is a separate GitHub identity for agent runs, with code-owner review; they don't have one yet.
+
+### Agent hold
+
+The second job in `.github/workflows/owner-paths.yml` holds a pull request from a builder or ops run until somebody has
+read it (Autonomy main session, 2026-12-29). `agent-hold` fails a pull request whose branch starts with `claude/agent-`
+until it has the label `agent-pr-read`, and passes every other one.
+
+The Autonomy main session marks a pull request in this order:
+
+1. Note the pull request's newest commit, `gh pr view <n> --json headRefOid`, and read the whole change at that commit.
+2. Add the label: `gh pr edit <n> --add-label agent-pr-read`.
+3. Merge that commit only: `gh pr merge <n> --merge --auto --match-head-commit <commit>`. If GitHub refuses because the
+   head has changed, there are commits nobody has read: remove the label and start again.
+
+- The label counts when the repository's owner added it, at least a minute after the last push and after the pull
+  request was opened. A new commit, reopening the pull request or a new base branch undoes it. The check removes a
+  label that doesn't count.
+- Anything the check can't read or confirm on GitHub fails it. Remove the label and add it again to run it once more.
+- A pull request that also needs `owner-approved` gets `agent-pr-read` first and `owner-approved` last, because
+  `owner-paths` counts only the run its own label started.
+- It stops accidents: an agent's change merging before anybody has looked at it. Like the owner-only gate, it is not
+  proof against a run that sets out to get past it, and it doesn't check that the reading was done well.
+
+`scripts/check-agent-hold.ts` holds the rule. Autonomy runs the same file: change both together.
 
 ## 9. Live logs (anyone signed in)
 

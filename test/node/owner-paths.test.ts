@@ -109,9 +109,12 @@ describe("the owner-only path list (.github/owner-paths.json)", () => {
       "scripts/check-banned-terms.ts",
       "scripts/check-owner-paths.ts",
       "scripts/check-owner-paths-run.ts",
+      "scripts/check-agent-hold.ts",
+      "scripts/check-agent-hold-run.ts",
       "scripts/banned-terms.json",
       "test/node/ci-workflow.test.ts",
       "test/node/owner-paths.test.ts",
+      "test/node/agent-hold.test.ts",
       "stryker.config.json",
     ]) {
       expect(ownerOnlyFiles(config, [file(path)]), path).toHaveLength(1);

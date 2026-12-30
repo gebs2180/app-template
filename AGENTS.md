@@ -213,6 +213,10 @@ Switches in `wrangler.jsonc` `vars`, in every environment: `WAITLIST_ENABLED`, `
   `owner-paths` until Zach has read it and added the label `owner-approved`. A session never adds, removes or
   recreates that label: it says in its report that the PR needs it, and waits. A new commit removes it. Keep such
   changes in a PR of their own where you can. (Zach, 2026-12-20; [docs/deploy.md](docs/deploy.md), "Owner-only files")
+- **Agent hold**: a pull request from a branch that starts with `claude/agent-` (a builder or ops run) fails
+  `agent-hold` until somebody has read it and added the label `agent-pr-read`. The Autonomy main session adds it; the
+  run that opened the pull request never does. A new commit removes it. Other work doesn't use that branch prefix.
+  (Autonomy main session, 2026-12-29; [docs/deploy.md](docs/deploy.md), "Agent hold")
 - **Git**: never push to `main`. Branch, open a PR with `--body-file`, turn on auto-merge
   (`gh pr merge <n> --merge --auto`). Run `/code-review` on the diff before committing: high for auth, money and
   security changes.

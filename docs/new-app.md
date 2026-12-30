@@ -23,8 +23,8 @@ The rules that always apply are in [AGENTS.md](../AGENTS.md). If this file contr
    id and `APP_URL` in `wrangler.jsonc` (and `routes` for its host, added to `scripts/own-hosts.json` too). Live
    Stripe keys and `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
 7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test`, `build` and `e2e` and the
-   `owner-paths` check, and creates the `owner-approved` label ([docs/deploy.md](deploy.md), "Owner-only
-   files"). Then he runs
+   `owner-paths` and `agent-hold` checks, and creates the labels `owner-approved` and `agent-pr-read`
+   ([docs/deploy.md](deploy.md), "Owner-only files"). Then he runs
    `node scripts/check-repo.mjs <repo>` in `C:\Users\chief\projects\autonomy` and fixes what it lists (auto-merge
    allowed, head branches deleted on merge, the required checks, force pushes and deletion blocked). It only reads.
 8. An app that is dropped gets torn down: [docs/deploy.md](deploy.md), "Tear down".

@@ -82,3 +82,7 @@ The full text behind the short versions in [AGENTS.md](../AGENTS.md), "Rules".
   `scripts/check-owner-paths.ts`), so a pull request can't change how it is judged. Keep such changes in a PR of their
   own where you can, so ordinary work doesn't wait. [docs/deploy.md](deploy.md), "Owner-only files". (Zach,
   2026-12-20)
+- **Agent hold**: a pull request from a branch that starts with `claude/agent-` fails the `agent-hold` check until
+  somebody has read it and added the label `agent-pr-read`. The check runs from `main`'s copy, next to `owner-paths`.
+  It stops accidents, not a run that sets out to get round it: an agent run acts on GitHub as Zach.
+  [docs/deploy.md](deploy.md), "Agent hold". (Autonomy main session, 2026-12-29)
