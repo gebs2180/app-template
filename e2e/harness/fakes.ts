@@ -114,7 +114,7 @@ async function deliverCompleted(session: CheckoutSession, badSignature: boolean)
   const payload = JSON.stringify({
     id: `evt_e2e${token()}`,
     object: "event",
-    api_version: "2026-11-18.endive",
+    api_version: "2026-12-16.endive",
     created: Math.floor(Date.now() / 1000),
     livemode: false,
     type: "checkout.session.completed",
