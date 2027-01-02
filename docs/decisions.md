@@ -40,6 +40,11 @@ Each with who made it and when. New decisions go here; one that sets a rule also
 - Email goes through the lab's one mail Worker, `autoshed-mail` (`gebs2180/autonomy`), over a service binding, and no
   longer through a Resend key of the app's own: a new app sends email with no manual step. Deployed, the binding is
   required and `EMAIL_FROM` must be at exactly `autoshed.app`. (Zach, 2026-12-21)
+- One address gets at most 3 account emails of a kind an hour and 6 a day, as in Bowerkeep. The count reuses
+  `form_rate_limit`, so there is no migration; answers never change, so the pages say "look for our newest link" rather
+  than "sent". The confirmation link a sign-in sends has its own count, so someone with their password can still get one.
+  A failed email isn't counted: after an outage people need a link at once. (Zach asked for the limit; numbers and
+  design: Session, 2026-12-28; ported to the template: Session, 2027-01-01)
 - `ACCESS_MODE` (`open`, `invite`, `closed`) replaces `PUBLIC_SIGNUP`, with invite codes checked inside Better Auth
   and made in `/admin`, and a welcome email after verification (app-first review, section 5, row 2). The template
   default stays `"open"`; each app's mode is Zach's call. (Session, 2026-12-18)

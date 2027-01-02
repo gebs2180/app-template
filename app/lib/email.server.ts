@@ -74,7 +74,8 @@ export function createSharedMailer(options: {
           result.code,
         );
       }
-      log.info("email.sent", { provider: "autoshed-mail", emailId: result.id, subject: message.subject });
+      // No subject: like the address, it stays out of the logs.
+      log.info("email.sent", { provider: "autoshed-mail", emailId: result.id });
     },
   };
 }

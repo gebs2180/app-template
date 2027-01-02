@@ -32,7 +32,8 @@ export default function VerifyEmail({ loaderData }: Route.ComponentProps) {
         <div className="flex flex-col gap-4">
           <p>Confirmation links work once and expire after 1 hour.</p>
           <p>
-            <TextLink to={signInPath}>Sign in</TextLink> and we&apos;ll email you a fresh link.
+            <TextLink to={signInPath}>Sign in</TextLink> to get a fresh link. If none comes,{" "}
+            <TextLink to="/forgot-password">choose a new password</TextLink>: that also confirms your address.
           </p>
         </div>
       </AuthLayout>

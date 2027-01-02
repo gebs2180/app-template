@@ -118,9 +118,14 @@ fixed.
   ```
 
   `email.sent` means Resend took it; `auth.email.failed` means it didn't go out, and the line gives the reason: one of
-  the codes below, from the shared mail Worker (`autoshed-mail`).
+  the codes below, from the shared mail Worker (`autoshed-mail`). `auth.email.limited` means the address has had its 3
+  emails of that kind this hour, or 6 in a day. Emails that failed don't count.
 
 - **Likely causes:**
+  - **`auth.email.limited`:** the mail Worker took the earlier emails, so look those up in Resend; the newest link works for
+    1 hour. They can ask again an hour after the first one, or, past the day's 6, the next day. For `verification` there
+    are two other ways, each with its own count: signing in sends a new link, and **Forgot your password?** confirms the
+    address too.
   - **`app_limit` or `total_limit`:** this app has sent its 50 for the UTC day, or all lab apps together their 90.
     Nothing is queued or retried: the email is lost. Both start again at 00:00 UTC.
   - **`key_refused`:** Resend no longer accepts the mail Worker's key, so no lab app can send. Zach sets a new one
