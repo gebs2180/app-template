@@ -318,6 +318,9 @@ pass for a push to `main` in a `gebs2180` repository. Never for a pull request, 
 
 1. Skips, with a notice and a green check, when the repository has no `CLOUDFLARE_API_TOKEN` secret. GitHub also
    withholds secrets from a run whose actor is Dependabot, so such a run skips the same way: the next merge deploys.
+   A Dependabot PR that merges itself starts no run at all: `github-actions[bot]` makes that merge, and GitHub starts no
+   workflow for a push made with `GITHUB_TOKEN`. Its updates go live with the next merge by a person or a session, so
+   the preview can sit behind `main` until then (seen 2027-01-02, PR #73).
 2. Skips, with a notice, when `main` has already moved past this commit: the newer commit's run deploys instead.
 3. Reads the preview URL from `wrangler.jsonc` (`env.preview.vars.APP_URL`, through `scripts/preview-url.ts`).
 4. Prints the database's Time Travel bookmark into the log (the "before" point for a restore).
