@@ -130,7 +130,7 @@ function eventJson(id: string, type: string, object: Record<string, unknown>): s
     id,
     object: "event",
     type,
-    api_version: "2026-11-18.endive",
+    api_version: "2026-12-16.endive",
     created: 1_796_400_000,
     livemode: false,
     data: { object },

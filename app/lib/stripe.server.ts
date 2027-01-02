@@ -9,7 +9,7 @@ import Stripe from "stripe";
 import type { StripeConfig } from "./config.server";
 
 /** Pinned so Stripe's account-level default can't change response shapes under us. Bump it with the SDK. */
-export const STRIPE_API_VERSION = "2026-11-18.endive";
+export const STRIPE_API_VERSION = "2026-12-16.endive";
 
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 

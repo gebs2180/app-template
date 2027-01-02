@@ -35,7 +35,7 @@ function checkoutEvent(
     id: eventId,
     object: "event",
     type,
-    api_version: "2026-11-18.endive",
+    api_version: "2026-12-16.endive",
     created: 1_796_400_000,
     livemode: false,
     data: {
@@ -57,7 +57,7 @@ function eventJson(type: string, object: Record<string, unknown>, eventId: strin
     id: eventId,
     object: "event",
     type,
-    api_version: "2026-11-18.endive",
+    api_version: "2026-12-16.endive",
     created: 1_796_400_000,
     livemode: false,
     data: { object },
