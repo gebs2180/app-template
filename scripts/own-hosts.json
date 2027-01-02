@@ -1,0 +1,5 @@
+{
+  "$comment": "Read by scripts/check-own-hosts.ts. The Worker's name and every host this app may serve, exactly. Another app's host never goes here. Owner-only (.github/owner-paths.json).",
+  "worker": "app-template",
+  "hosts": ["template.autoshed.app"]
+}

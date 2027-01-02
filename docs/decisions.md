@@ -73,15 +73,21 @@ The full text behind the short versions in [AGENTS.md](../AGENTS.md), "Rules".
   command text only: `sh -c`, scripts, `npx --yes wrangler`, `npm exec`, `git -C`, full binary paths, `Get-Content`
   and other tools get past them, so the rules in `AGENTS.md` still apply. Rules load when a session starts. Changing the file
   is Zach's edit (sessions are denied it). `/code-review` follows `REVIEW.md`. (Zach, 2026-12-17)
-- **Owner-only files**: a pull request that touches a file on `.github/owner-paths.json` fails the `owner-paths`
-  check until Zach has read it and added the label `owner-approved`. The list: `.claude/**`, `.github/**`,
-  `REVIEW.md`, every `AGENTS.md` and `CLAUDE.md` (in any folder, in any letter case), `scripts/check-*.ts`,
+- **Owner-only files**: a pull request that touches a file on `.github/owner-paths.json` fails the `owner-paths` check
+  until Zach has read it and added the label `owner-approved`. The list: `.claude/**`, `.github/**`, `REVIEW.md`,
+  every `AGENTS.md` and `CLAUDE.md` (in any folder, in any letter case), `scripts/check-*.ts`,
   `scripts/lib/is-main.ts`, `scripts/banned-terms.json`, the two tests that hold the workflows and this gate,
-  `stryker.config.json`; deleting or renaming a journey under `e2e/journeys/` or a
-  migration; and any migration that drops, renames or adds a `NOT NULL` column without a default, with or without a
-  `-- migration-guard:` line. Adding the label is Zach's and nobody else's: a session never adds, removes or
-  recreates it, and when its PR needs it, it says so in its report and waits. The mark covers the commits it was
-  given to: a new commit removes it. The check runs from `main`'s copy
-  (`.github/workflows/owner-paths.yml`, `scripts/check-owner-paths.ts`), so a pull request can't change how it is
-  judged. Keep such changes in a PR of their own where you can, so ordinary work doesn't wait.
-  [docs/deploy.md](deploy.md), "Owner-only files". (Zach, 2026-12-20)
+  `stryker.config.json`; since 2026-12-29 also `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`, `.env*`,
+  `scripts/own-hosts.json`, `app/lib/auth-config.server.ts`, `app/lib/admin.server.ts`, `app/lib/invites.server.ts`
+  and `app/db/owned.server.ts`; deleting or renaming a journey under `e2e/journeys/` or a migration; and any migration
+  that drops, renames, deletes or rewrites rows, adds a trigger or adds a `NOT NULL` column without a default, with or
+  without a `-- migration-guard:` line. Adding the label is Zach's and nobody else's: a session never adds, removes or
+  recreates it, and when its PR needs it, it says so in its report and waits. The mark covers the commits it was given
+  to: a new commit removes it. The check runs from `main`'s copy (`.github/workflows/owner-paths.yml`,
+  `scripts/check-owner-paths.ts`), so a pull request can't change how it is judged. Keep such changes in a PR of their
+  own where you can, so ordinary work doesn't wait. [docs/deploy.md](deploy.md), "Owner-only files". (Zach,
+  2026-12-20)
+- **Agent hold**: a pull request from a branch that starts with `claude/agent-` fails the `agent-hold` check until
+  somebody has read it and added the label `agent-pr-read`. The check runs from `main`'s copy, next to `owner-paths`.
+  It stops accidents, not a run that sets out to get round it: an agent run acts on GitHub as Zach.
+  [docs/deploy.md](deploy.md), "Agent hold". (Autonomy main session, 2026-12-29)

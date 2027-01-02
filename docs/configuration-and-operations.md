@@ -44,6 +44,9 @@ The rules that always apply are in [AGENTS.md](../AGENTS.md). If this file contr
   smoke tests `env.preview.vars.APP_URL` and checks `/healthz`'s commit; deploys queue, never cancel. The token
   reaches only the Wrangler steps. `test/node/ci-workflow.test.ts` holds these properties. Zach still deploys
   production. See [docs/deploy.md](deploy.md), step 8a.
-- CI's lint job runs `node scripts/check-migrations.ts`: a migration that drops, renames, or adds a `NOT NULL` column
-  without a default fails unless it carries a `-- migration-guard: <why it is safe>` line, because a rollback keeps
-  the newer schema.
+- CI's lint job runs `node scripts/check-migrations.ts`: a migration that drops, renames, deletes or rewrites rows,
+  adds a trigger, or adds a `NOT NULL` column without a default fails unless it carries a
+  `-- migration-guard: <why it is safe>` line, because a rollback keeps the newer schema.
+- It also runs `node scripts/check-own-hosts.ts`: every route, `APP_URL` and Worker name in `wrangler.jsonc` must be on
+  this app's own list, `scripts/own-hosts.json`. A new host goes on the list in the same pull request, which then needs
+  the owner's label.

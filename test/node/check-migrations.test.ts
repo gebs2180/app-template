@@ -33,6 +33,59 @@ DROP INDEX \`old_idx\`;`),
     ]);
   });
 
+  it("flags statements that delete or rewrite rows", () => {
+    expect(rules("DELETE FROM `a`;")).toEqual(["delete"]);
+    expect(rules("delete\n  from a where id = 1;")).toEqual(["delete"]);
+    expect(rules("WITH old AS (SELECT id FROM a) DELETE FROM a WHERE id IN (SELECT id FROM old);")).toEqual(["delete"]);
+    expect(rules("DELETE/* x */FROM[a];")).toEqual(["delete"]);
+    expect(rules("UPDATE `a` SET `n` = 0;")).toEqual(["update"]);
+    expect(rules("UPDATE OR IGNORE a SET n = 0;")).toEqual(["update"]);
+    expect(rules("WITH x AS (SELECT 1) UPDATE a SET n = 0;")).toEqual(["update"]);
+    expect(rules("INSERT INTO a (id) VALUES (1) ON CONFLICT (id) DO UPDATE SET n = 0;")).toEqual(["update"]);
+    expect(rules("REPLACE INTO a VALUES (1);")).toEqual(["update"]);
+    expect(rules("INSERT OR REPLACE INTO a VALUES (1);")).toEqual(["update"]);
+    expect(rules("CREATE TABLE a (id text PRIMARY KEY ON CONFLICT REPLACE);")).toEqual(["update"]);
+  });
+
+  it("flags a trigger, which changes what older code's writes do", () => {
+    expect(rules("CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; END;")).toEqual(["trigger"]);
+    expect(rules("CREATE TEMP TRIGGER IF NOT EXISTS t AFTER INSERT ON a BEGIN DELETE FROM b; END;")).toEqual([
+      "trigger",
+    ]);
+    expect(rules("CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; UPDATE b SET n = 0; END;")).toEqual([
+      "trigger",
+      "update",
+    ]);
+  });
+
+  it("passes foreign keys' ON DELETE and ON UPDATE, plain inserts, and the same words inside quotes", () => {
+    for (const action of ["no action", "cascade", "restrict", "set null", "set default"]) {
+      expect(
+        rules(`CREATE TABLE a (b text, FOREIGN KEY (b) REFERENCES c(id) ON UPDATE ${action} ON DELETE ${action});`),
+        action,
+      ).toEqual([]);
+      expect(rules(`ALTER TABLE a ADD b text REFERENCES c(id) ON DELETE ${action} ON UPDATE ${action};`)).toEqual([]);
+    }
+    expect(rules("INSERT INTO a VALUES ('DELETE FROM b', 'it''s an update');")).toEqual([]);
+    expect(rules("ALTER TABLE a ADD `update` text DEFAULT 'drop me; rename';")).toEqual([]);
+    expect(rules("CREATE TABLE a (updated_at integer, deleted integer);")).toEqual([]);
+  });
+
+  it("isn't misled by a quote inside a bracketed name, or a keyword used as a quoted name", () => {
+    expect(rules("CREATE TABLE [it's] (id text); DELETE FROM a; SELECT 'x';")).toEqual(["delete"]);
+    expect(rules("ALTER TABLE a ADD `default` text NOT NULL;")).toEqual(["not-null-without-default"]);
+    expect(rules("ALTER TABLE a DROP`b`;")).toEqual(["drop"]);
+    const keyed = "ALTER TABLE a ADD b text NOT NULL REFERENCES c(id) ON DELETE SET DEFAULT;";
+    expect(rules(keyed)).toEqual(["not-null-without-default"]);
+  });
+
+  it("flags a bound variable, whose name can hold a quote or comment mark that hides what follows", () => {
+    expect(rules("SELECT $x('); DELETE FROM a; SELECT $y(');")).toEqual(["variable"]);
+    expect(rules("SELECT @x(/*); DELETE FROM a;")).toEqual(["variable"]);
+    expect(rules("SELECT :x('); UPDATE a SET b = 1; SELECT :y(');")).toEqual(["variable"]);
+    expect(rules("INSERT INTO a (b) VALUES ('$5 @ 10:30 #1');")).toEqual([]);
+  });
+
   it("flags drizzle-kit's SQLite table rebuild, which drops and renames", () => {
     const rebuild = `PRAGMA foreign_keys=OFF;--> statement-breakpoint
 CREATE TABLE \`__new_note\` (\`id\` text PRIMARY KEY NOT NULL);

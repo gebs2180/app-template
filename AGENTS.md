@@ -69,7 +69,8 @@ changes after that. For money, auth, security and migrations, check as much as y
   (`app/lib/account.server.ts`) and in the privacy copy.
 - Keep SQL portable (Drizzle's query builder, no D1-only SQL where a portable form exists). D1 has no interactive
   transactions: writes that must commit together go in one `db.batch([...])`.
-- Keep migrations additive. One that drops, renames, or adds a `NOT NULL` column without a default fails CI unless it
+- Keep migrations additive. One that drops, renames, deletes or rewrites rows, adds a trigger, or adds a
+  `NOT NULL` column without a default fails CI unless it
   carries a `-- migration-guard: <why it is safe>` line, because a rollback keeps the newer schema.
 
 ## How to add a page or route
@@ -205,12 +206,17 @@ Switches in `wrangler.jsonc` `vars`, in every environment: `WAITLIST_ENABLED`, `
   2026-12-17)
 - **Owner-only files**: a pull request that touches a file on `.github/owner-paths.json` (among them `.claude/**`,
   `.github/**`, `REVIEW.md`, every `AGENTS.md` and `CLAUDE.md`, `scripts/check-*.ts`, `scripts/lib/is-main.ts`,
-  `scripts/banned-terms.json`, `stryker.config.json` and the two tests that hold the workflows and this gate), deletes
-  or renames a journey or a migration, or adds a migration that drops, renames or adds a `NOT NULL` column without a
-  default (guard line or not) fails `owner-paths` until Zach has read it and added the label `owner-approved`. A session
-  never adds, removes or recreates that label: it says in its report that the PR needs it, and waits. A new commit
-  removes it. Keep such changes in a PR of their own where you can. (Zach, 2026-12-20; [docs/deploy.md](docs/deploy.md),
-  "Owner-only files")
+  `scripts/banned-terms.json`, `stryker.config.json`, `wrangler.jsonc`, `vite.config.ts`, `react-router.config.ts`,
+  `.env*`, `scripts/own-hosts.json`, the sign-in, admin, invite and row-ownership files, and the two tests that hold
+  the workflows and this gate), deletes or renames a journey or a migration, or adds a migration that drops, renames,
+  deletes or rewrites rows, adds a trigger or adds a `NOT NULL` column without a default (guard line or not) fails
+  `owner-paths` until Zach has read it and added the label `owner-approved`. A session never adds, removes or
+  recreates that label: it says in its report that the PR needs it, and waits. A new commit removes it. Keep such
+  changes in a PR of their own where you can. (Zach, 2026-12-20; [docs/deploy.md](docs/deploy.md), "Owner-only files")
+- **Agent hold**: a pull request from a branch that starts with `claude/agent-` (a builder or ops run) fails
+  `agent-hold` until somebody has read it and added the label `agent-pr-read`. The Autonomy main session adds it; the
+  run that opened the pull request never does. A new commit removes it. Other work doesn't use that branch prefix.
+  (Autonomy main session, 2026-12-29; [docs/deploy.md](docs/deploy.md), "Agent hold")
 - **Git**: never push to `main`. Branch, open a PR with `--body-file`, turn on auto-merge
   (`gh pr merge <n> --merge --auto`). Run `/code-review` on the diff before committing: high for auth, money and
   security changes.

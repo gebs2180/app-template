@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { unstable_readConfig } from "wrangler";
 
+import { check } from "../../scripts/check-own-hosts.ts";
 import { PASSWORD_LENGTH, wranglerTarget } from "../../scripts/create-admin.ts";
 import { buildAdminSql } from "../../scripts/lib/admin-sql.ts";
 import { nextSteps, renameApp, resetDeployTargets, TEMPLATE_SLUG, validateOptions } from "../../scripts/new-app.ts";
@@ -16,6 +17,7 @@ const RENAMED_FILES = [
   "package.json",
   "package-lock.json",
   "wrangler.jsonc",
+  "scripts/own-hosts.json",
   "app/lib/site.ts",
   "DESIGN.md",
   "README.md",
@@ -71,6 +73,12 @@ describe("new-app", () => {
     expect(wrangler).not.toContain("template.autoshed.app");
     expect(wrangler).toContain('"pattern": "card-ledger.autoshed.app"');
     expect(wrangler).toContain('"APP_URL": "https://card-ledger.autoshed.app"');
+    // The list the route check reads names the new app's Worker and host, so its first pull request passes.
+    expect(JSON.parse(read("scripts/own-hosts.json"))).toMatchObject({
+      worker: "card-ledger",
+      hosts: ["card-ledger.autoshed.app"],
+    });
+    expect(check(root)).toEqual([]);
     expect(wrangler).toContain('"database_id": "REPLACE_WITH_PREVIEW_DATABASE_ID"');
     expect(wrangler).toContain('"database_id": "REPLACE_WITH_PRODUCTION_DATABASE_ID"');
     // The template's own Turnstile widget doesn't work on another host: every environment starts without a key.

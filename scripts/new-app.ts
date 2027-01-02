@@ -140,6 +140,7 @@ function edits(options: NewAppOptions): Record<string, (content: string) => stri
       if (root) root.name = slug;
     }),
     "wrangler.jsonc": (content) => rename(resetAccessMode(resetDeployTargets(content))),
+    "scripts/own-hosts.json": rename,
     "app/lib/site.ts": (content) => {
       let next = content.replace(/name:\s*".*?",/s, () => `name: ${JSON.stringify(name)},`);
       if (description) {
@@ -192,7 +193,7 @@ export function nextSteps({ slug }: NewAppOptions): string {
      a new Turnstile widget for ${previewHost(slug)} (docs/deploy.md, step 3a). It is empty now: while the waitlist
      is on, the deployed app answers 500 until it is set.
   5. Production comes later: create ${slug}-production, then set its database id, APP_URL and routes (its host) in
-     wrangler.jsonc.
+     wrangler.jsonc, and add that host to scripts/own-hosts.json.
   Email needs no setup: it goes through the lab's mail Worker as "${slug}" (the MAIL binding in wrangler.jsonc).`;
 }
 

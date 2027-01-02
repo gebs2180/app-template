@@ -51,10 +51,14 @@ jobs:
       # Other companies' trademarks stay out of code, assets and docs (AGENTS.md, "Trademarks"). Needs no install.
       - name: Banned trademark terms
         run: node scripts/check-banned-terms.ts
-      # A migration that drops or renames, or adds a NOT NULL column without a default, breaks rollback. Needs no install.
+      # A migration that drops, renames, deletes or rewrites rows, or adds a NOT NULL column without a default, breaks
+      # rollback. Needs no install.
       - name: Migrations safe to roll back
         run: node scripts/check-migrations.ts
       - run: npm ci
+      # Every app shares one Cloudflare zone: a route on another app's host would take its traffic (scripts/own-hosts.json).
+      - name: Routes and hosts are this app's own
+        run: node scripts/check-own-hosts.ts
       - run: npm run lint
 
   test:
