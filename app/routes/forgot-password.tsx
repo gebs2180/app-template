@@ -49,7 +49,8 @@ export default function ForgotPassword() {
     >
       {status === "sent" ? (
         <FormAlert tone="success" title="Check your email">
-          If an account exists for that address, a reset link is on its way. It expires in 1 hour.
+          If an account exists for that address, look for our newest reset link, in your spam folder too. We send only a
+          few an hour, and each works for 1 hour.
         </FormAlert>
       ) : (
         <form method="post" onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-6">

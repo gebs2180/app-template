@@ -28,7 +28,7 @@ export function authErrorMessage(error: AuthError, fallback = "Something went wr
     case "INVALID_EMAIL_OR_PASSWORD":
       return "That email and password don't match an account.";
     case "EMAIL_NOT_VERIFIED":
-      return "Confirm your email address first. We've sent you a new link.";
+      return "Confirm your email address first. We've sent you a new link. If none comes, use the newest one you have, or choose “Forgot your password?”: a new password also confirms your address.";
     case "PASSWORD_TOO_SHORT":
       return "Your password is too short.";
     case "PASSWORD_TOO_LONG":

@@ -35,6 +35,20 @@ describe("shared mailer", () => {
     vi.restoreAllMocks();
   });
 
+  it("logs that an email went out without its address or subject: a subject can name a person", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { binding } = fakeMail();
+    await createSharedMailer({ binding, from: FROM, appEnv: "production" }).send({
+      ...message,
+      subject: "App feedback from pat@example.test",
+    });
+    const lines = info.mock.calls.map((call) => JSON.stringify(call)).join("\n");
+    expect(lines).toContain("email.sent");
+    expect(lines).not.toContain("feedback from");
+    expect(lines).not.toContain("@example.test");
+    vi.restoreAllMocks();
+  });
+
   it("leaves out Reply-To and the idempotency key when there are none", async () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     const { binding, sent } = fakeMail();

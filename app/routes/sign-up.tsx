@@ -170,8 +170,9 @@ function CheckYourEmail({ email, redirectTo }: { email: string; redirectTo: stri
           address and sign in. The link expires in 1 hour.
         </p>
         {resend.status === "sent" ? (
-          <FormAlert tone="success" title="Sent again">
-            If you still don&apos;t see it, check your spam folder.
+          <FormAlert tone="success" title="Look in your inbox again">
+            If you still don&apos;t see it, check your spam folder. We send only a few links an hour, and each works for
+            1 hour.
           </FormAlert>
         ) : (
           <>

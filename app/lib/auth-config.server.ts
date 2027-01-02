@@ -15,9 +15,10 @@ import { deleteAccountLeftovers } from "./account.server";
 import type { AppConfig } from "./config.server";
 import { choosePasswordPath, confirmAfterReset, rememberSignUp } from "./email-confirmation.server";
 import { passwordResetEmail, verificationEmail, welcomeEmail } from "./emails";
-import type { Mailer } from "./email.server";
+import type { EmailMessage, Mailer } from "./email.server";
 import { claimInvite, INVITE_FIELD, isInviteUsable } from "./invites.server";
 import { log, serializeError } from "./log.server";
+import { returnEmailTurn, takeEmailTurn } from "./rate-limit.server";
 
 /** NIST SP 800-63B rev. 4: at least 15 characters for a password that is the only factor. */
 export const MIN_PASSWORD_LENGTH = 15;
@@ -41,14 +42,40 @@ function inviteCodeOf(body: unknown): unknown {
     : undefined;
 }
 
+/** Each kind has its own count per address. "sign-in-link" is the confirmation link a sign-in with the password sends. */
+type EmailKind = "verification" | "sign-in-link" | "password-reset" | "welcome";
+
+function isSignIn(request: Request): boolean {
+  return new URL(request.url).pathname.endsWith("/sign-in/email");
+}
+
 export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps) {
   const byInvite = config.features.access === "invite";
 
   /**
-   * Send mail after the response. Awaiting it would let response timing reveal whether an account exists, and a
-   * slow mail API would slow down sign-up.
+   * Send mail without the response waiting for it. Awaiting it would let response timing reveal whether an account
+   * exists, and a slow mail API would slow down sign-up. The per-address limit is checked here too, so an email that
+   * is held back changes nothing the visitor sees. An email that fails to send isn't counted.
    */
-  function sendInBackground(kind: string, send: () => Promise<void>): Promise<void> {
+  function sendInBackground(kind: EmailKind, message: EmailMessage): Promise<void> {
+    const turn = { secret: config.authSecret, kind, address: message.to };
+    /** A count that can't be read or written must not cost someone their link. */
+    const uncounted = (error: unknown) => {
+      log.error("auth.email.limit_failed", { kind, error: serializeError(error) });
+      return true;
+    };
+    async function send() {
+      if (!(await takeEmailTurn(db, turn).catch(uncounted))) {
+        log.warn("auth.email.limited", { kind });
+        return;
+      }
+      try {
+        await mailer.send(message);
+      } catch (error) {
+        await returnEmailTurn(db, turn).catch(uncounted);
+        throw error;
+      }
+    }
     waitUntil(
       send().catch((error: unknown) => {
         log.error("auth.email.failed", { kind, error: serializeError(error) });
@@ -59,12 +86,10 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
 
   /** Once, when the address is first confirmed. */
   function sendWelcome(to: string): Promise<void> {
-    return sendInBackground("welcome", () =>
-      mailer.send({
-        to,
-        ...welcomeEmail({ appName, url: `${config.appUrl}/dashboard`, canReply: Boolean(config.supportEmail) }),
-      }),
-    );
+    return sendInBackground("welcome", {
+      to,
+      ...welcomeEmail({ appName, url: `${config.appUrl}/dashboard`, canReply: Boolean(config.supportEmail) }),
+    });
   }
 
   return betterAuth({
@@ -83,9 +108,7 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
       resetPasswordTokenExpiresIn: 60 * 60,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: ({ user, url }) =>
-        sendInBackground("password-reset", () =>
-          mailer.send({ to: user.email, ...passwordResetEmail({ appName, url }) }),
-        ),
+        sendInBackground("password-reset", { to: user.email, ...passwordResetEmail({ appName, url }) }),
       onPasswordReset: async ({ user }) => {
         if (await confirmAfterReset(db, user.id)) await sendWelcome(user.email);
       },
@@ -150,8 +173,11 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
       expiresIn: 60 * 60,
       // Better Auth skips this for an address already confirmed.
       afterEmailVerification: (user) => sendWelcome(user.email),
-      sendVerificationEmail: ({ user, url }) =>
-        sendInBackground("verification", () => mailer.send({ to: user.email, ...verificationEmail({ appName, url }) })),
+      sendVerificationEmail: ({ user, url }, request) =>
+        sendInBackground(request && isSignIn(request) ? "sign-in-link" : "verification", {
+          to: user.email,
+          ...verificationEmail({ appName, url }),
+        }),
     },
     rateLimit: {
       enabled: true,
