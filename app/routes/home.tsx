@@ -212,9 +212,9 @@ function PrivacyNote({ priceClick }: { priceClick: boolean }) {
           <strong className="font-semibold text-foreground">Also:</strong> we count page views by day and source,
           without cookies. To stop spam, we keep a scrambled form of your network address when you use the form, and
           delete it at the next visit to this site after a day. Cloudflare hosts this site and runs the spam check. If
-          you have an account, we count how many days you use it and note the last one, not what you do. To limit how many
-          account emails go to one address, we keep a scrambled form of that address too, and delete it after a day, at
-          the next visit or account email.
+          you have an account, we count how many days you use it and note the last one, not what you do. To limit how
+          many account emails go to one address, we keep a scrambled form of that address too, and delete it after a
+          day, at the next visit or account email.
         </p>
         {priceClick ? (
           <p>
