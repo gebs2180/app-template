@@ -35,6 +35,10 @@ updates:
         patterns: ["wrangler", "@cloudflare/*"]
       react:
         patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      # Its types accept only the newest API version, so STRIPE_API_VERSION in app/lib/stripe.server.ts moves with it,
+      # by hand. On its own, it doesn't hold up the other updates.
+      stripe:
+        patterns: ["stripe"]
       # Everything else: one PR for minor and patch updates; majors get their own PRs.
       minor-and-patch:
         update-types: ["minor", "patch"]
