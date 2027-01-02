@@ -6,7 +6,7 @@
  *   `reportError` (observability.server.ts) sends every 5xx and unhandled exception.
  *
  * Privacy (the app's privacy note promises what's stored and who processes it): the SDK collects no headers,
- * cookies, query strings, bodies, user fields, local variables or source lines (`DATA_COLLECTION`), sends no
+ * cookies, query strings, bodies, user fields, local variables, source lines or host name (`DATA_COLLECTION`), sends no
  * breadcrumbs (they would repeat log lines) and no tracing, and `scrubEvent` rewrites every string in an event before
  * it leaves: email addresses, key- and token-shaped strings, Drizzle's `params:` lines and query strings are replaced.
  * The request is reduced to its method and a token-free path.
@@ -26,6 +26,7 @@ const DATA_COLLECTION = {
   mcp: { inputs: false, outputs: false },
   databaseQueryData: false,
   queues: false,
+  hostName: false,
   stackFrameVariables: false,
   frameContextLines: 0,
 } satisfies Sentry.ExhaustiveDataCollection;

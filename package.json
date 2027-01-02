@@ -33,7 +33,7 @@
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.1",
-    "@sentry/cloudflare": "11.27.0",
+    "@sentry/cloudflare": "11.30.0",
     "better-auth": "1.7.29",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
